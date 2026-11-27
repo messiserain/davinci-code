@@ -23,13 +23,6 @@ typedef Connector = Future<Link> Function(
 
 enum Screen { connect, lobby, room }
 
-/// 아바타 위에 잠깐 띄우는 이모티콘
-class Emote {
-  final int code;
-  final DateTime at;
-  Emote(this.code) : at = DateTime.now();
-}
-
 class AppState extends ChangeNotifier {
   AppState(this._connector);
 
@@ -42,6 +35,8 @@ class AppState extends ChangeNotifier {
 
   int myId = 0;
   String myName = '';
+  int myAvatar = 0; // 내 캐릭터 (접속 전에도 고를 수 있다)
+  final Map<int, int> _avatars = {}; // 사람마다 캐릭터 (나간 사람도 기억해서 결과 창에 쓴다)
   List<UserEntry> users = [];
   List<LobbyRoom> rooms = [];
   RoomInfo? room;
@@ -50,7 +45,6 @@ class AppState extends ChangeNotifier {
   List<Rank>? result; // GAMEOVER를 받으면 결과 창을 띄운다
   final List<ChatLine> chat = [];
   final List<String> log = []; // 추리 기록
-  final Map<int, Emote> emotes = {};
   String banner = ''; // 게임판 가운데에 잠깐 보여 줄 소식 (맞힘·틀림 등)
 
   int? targetId; // 내가 고른 상대 타일
@@ -73,7 +67,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       _link = await _connector(host, port, onLine, _onClosed);
-      _link!.send(encode(Cmd.hello, [n]));
+      _link!.send(encode(Cmd.hello, [n, myAvatar]));
     } catch (e) {
       connecting = false;
       connectError = '서버에 접속할 수 없어요. 주소와 포트를 확인해 주세요.';
@@ -100,7 +94,13 @@ class AppState extends ChangeNotifier {
 
   void revealMine(int index) => _send(encode(Cmd.reveal, [index]));
 
-  void sendEmoji(int code) => _send(encode(Cmd.emoji, [code]));
+  /// 캐릭터 바꾸기. 접속 전이면 내 선택만 바꾸고, 접속 중이면 서버에 알린다 (서버가 모두에게 USERS를 다시 보낸다).
+  void changeAvatar(int avatar) {
+    if (avatar < 0 || avatar >= avatarCount) return;
+    myAvatar = avatar;
+    if (myId != 0) _send(encode(Cmd.avatar, [avatar]));
+    notifyListeners();
+  }
 
   /// 상대의 숨은 타일을 고른다 (다시 누르면 취소). 숫자 버튼을 누르면 이 타일로 추리한다.
   void selectTarget(int playerId, int index) {
@@ -154,6 +154,7 @@ class AppState extends ChangeNotifier {
       case Cmd.welcome:
         myId = m.i(0);
         myName = m.s(1);
+        myAvatar = m.i(2, myAvatar);
         connecting = false;
         screen = Screen.lobby;
         chat.clear();
@@ -169,20 +170,17 @@ class AppState extends ChangeNotifier {
           _flash(m.s(1));
         }
       case Cmd.users:
-        users = m
-            .list(0)
-            .map((r) => UserEntry(int.parse(r[0]), r[1], r.length > 2 ? int.tryParse(r[2]) ?? 0 : 0))
-            .toList();
+        users = m.list(0).map(UserEntry.parse).toList();
+        for (final u in users) {
+          _avatars[u.id] = u.avatar;
+          if (u.id == myId) myAvatar = u.avatar;
+        }
       case Cmd.sys:
         chat.add(ChatLine(LineKind.sys, m.s(0)));
       case Cmd.chat:
         chat.add(ChatLine(LineKind.chat, m.s(2), senderId: m.i(0), name: m.s(1), mine: m.i(0) == myId));
       case Cmd.whisper:
         chat.add(ChatLine(LineKind.whisper, m.s(3), senderId: m.i(0), name: m.s(1), to: m.s(2), mine: m.i(0) == myId));
-      case Cmd.emoji:
-        emotes[m.i(0)] = Emote(m.i(1));
-        _emoteTimer?.cancel();
-        _emoteTimer = Timer(const Duration(milliseconds: 2600), notifyListeners); // 말풍선이 사라지게 다시 그린다
       case Cmd.lobby:
         rooms = m.list(0).map(LobbyRoom.parse).toList();
       case Cmd.room:
@@ -329,9 +327,10 @@ class AppState extends ChangeNotifier {
     return s <= 0 ? 0 : (s / 1000).ceil();
   }
 
-  bool emoteVisible(int id) {
-    final e = emotes[id];
-    return e != null && DateTime.now().difference(e.at).inMilliseconds < 2500;
+  /// 그 사람의 캐릭터 번호 (USERS로 받은 것. 모르면 ID로 아무거나)
+  int avatarOf(int id) {
+    if (id == myId && myId != 0) return myAvatar;
+    return _avatars[id] ?? (id * 7) % avatarCount;
   }
 
   // ================================================================ 내부
@@ -347,7 +346,6 @@ class AppState extends ChangeNotifier {
   }
 
   Timer? _bannerTimer;
-  Timer? _emoteTimer;
 
   void _flash(String text) {
     banner = text;
@@ -370,7 +368,6 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _ticker?.cancel();
     _bannerTimer?.cancel();
-    _emoteTimer?.cancel();
     _link?.close();
     super.dispose();
   }

@@ -36,11 +36,23 @@ void main() {
       ),
     );
 
+    // 접속 전에 캐릭터 고르기 (HELLO에 같이 간다)
+    const first = 2 + players; // 인원마다 다른 캐릭터
+    await tester.tap(find.byKey(const ValueKey('connect-character')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-$first')));
+    await tester.pump();
+    await shot(tester, '${players}p_0_pick_character');
+    await tester.tap(find.byKey(const ValueKey('pick-ok')));
+    await tester.pumpAndSettle();
+    expect(app.myAvatar, first);
+
     // 접속
     await tester.enterText(find.byType(TextField).at(1), '$port');
     await tester.enterText(find.byType(TextField).at(2), '재윤');
     await tester.tap(find.text('접속'));
     await waitFor(tester, () => app.screen == Screen.lobby, '로비로 이동');
+    await waitFor(tester, () => app.users.any((u) => u.id == app.myId && u.avatar == first), '서버가 내 캐릭터를 받음');
 
     // 방 만들기 (인원 고르기, 제한시간 없음)
     await tester.tap(find.text('방 만들기'));
@@ -66,6 +78,15 @@ void main() {
     expect(app.game!.seats.length, players);
     expect(app.game!.seat(app.myId)!.tiles.length, players >= 4 ? 3 : 4, reason: '인원별 시작 타일 수');
     await shot(tester, '${players}p_3_start');
+
+    // 게임 중에 내 프로필 카드를 눌러 캐릭터 바꾸기 → 서버가 모두에게 USERS
+    const second = 14;
+    await tester.tap(find.byKey(ValueKey('seat-${app.myId}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-$second')));
+    await tester.tap(find.byKey(const ValueKey('pick-ok')));
+    await tester.pumpAndSettle();
+    await waitFor(tester, () => app.users.any((u) => u.id == app.myId && u.avatar == second), '캐릭터 바꾸기 → USERS');
 
     final rnd = Random(3);
     var pickedShot = false;

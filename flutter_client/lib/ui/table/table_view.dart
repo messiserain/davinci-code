@@ -3,7 +3,7 @@
 //  자리 정하기
 //   - 나는 항상 아래. 다른 사람은 차례 순서대로 반시계 방향(오른쪽 → 위 → 왼쪽)에 앉는다.
 //     2인: 아래·위   3인: 아래·오른쪽·위   4인: 아래·오른쪽·위·왼쪽
-//   - 캐릭터와 이름표는 네 귀퉁이에 둔다. 각 사람의 타일 줄은 자기 캐릭터가 있는 귀퉁이에서 시작해 테이블 가장자리를 따라 놓인다.
+//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 둔다. 각 사람의 타일 줄은 자기 캐릭터가 있는 귀퉁이에서 시작해 테이블 가장자리를 따라 놓인다.
 //     (나는 왼쪽 아래, 오른쪽 사람은 오른쪽 아래, 위 사람은 오른쪽 위, 왼쪽 사람은 왼쪽 위)
 //     그래서 2인은 캐릭터가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 오고, 누가 어느 줄의 주인인지 캐릭터와 줄이 'ㄴ'자로 이어져 보인다.
 //   - 타일은 그 사람 기준으로 작은 수부터: 아래 줄은 왼→오, 위 줄은 오→왼, 왼쪽 줄은 위→아래, 오른쪽 줄은 아래→위.
@@ -15,7 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../../app_state.dart';
 import '../../protocol/models.dart';
-import '../avatar.dart';
+import '../profile.dart';
 import '../theme.dart';
 import 'tile_widget.dart';
 
@@ -58,8 +58,10 @@ class TableView extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, c) {
-        final w = c.maxWidth, h = c.maxHeight;
-        final cs = ((w < h ? w : h) * 0.2).clamp(118.0, 150.0);
+        final w = c.maxWidth;
+        // 귀퉁이: 가로로 긴 프로필 카드가 들어가는 칸 (cw × ch). 타일 줄은 그 사이에 놓인다.
+        final cw = (w * 0.2).clamp(168.0, 220.0);
+        const ch = 104.0;
         const rowBottom = 92.0, rowTop = 72.0, colSide = 64.0;
 
         final children = <Widget>[
@@ -93,8 +95,8 @@ class TableView extends StatelessWidget {
           ),
           // 가운데 내용
           Positioned(
-            left: cs,
-            right: cs,
+            left: cw,
+            right: cw,
             top: rowTop + 24,
             bottom: rowBottom + 22,
             child: _Center(app: app),
@@ -107,23 +109,23 @@ class TableView extends StatelessWidget {
             switch (s.side) {
               case Side.bottom:
                 children.add(
-                  Positioned(left: cs, right: cs, bottom: 8, height: rowBottom, child: _row(s, seatState, 54, false)),
+                  Positioned(left: cw, right: cw, bottom: 8, height: rowBottom, child: _row(s, seatState, 54, false)),
                 );
               case Side.top:
                 children.add(
-                  Positioned(left: cs, right: cs, top: 8, height: rowTop, child: _row(s, seatState, 42, true)),
+                  Positioned(left: cw, right: cw, top: 8, height: rowTop, child: _row(s, seatState, 42, true)),
                 );
               case Side.left:
                 children.add(
-                  Positioned(left: 10, top: cs, bottom: cs, width: colSide, child: _column(s, seatState, false)),
+                  Positioned(left: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, false)),
                 );
               case Side.right:
                 children.add(
-                  Positioned(right: 10, top: cs, bottom: cs, width: colSide, child: _column(s, seatState, true)),
+                  Positioned(right: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, true)),
                 );
             }
           }
-          children.add(_cornerCard(s, cs));
+          children.add(_cornerCard(context, s, cw - 12));
         }
         return Stack(clipBehavior: Clip.none, children: children);
       },
@@ -198,21 +200,82 @@ class TableView extends StatelessWidget {
     return out;
   }
 
-  // ---------------------------------------------------------------- 귀퉁이 캐릭터
+  // ---------------------------------------------------------------- 귀퉁이 프로필 카드
 
-  Widget _cornerCard(Seat s, double cs) {
-    final top = s.side == Side.top || s.side == Side.left;
-    final card = SizedBox(
-      width: cs,
-      height: cs,
-      child: _SeatCard(app: app, seat: s, top: top),
-    );
+  Widget _cornerCard(BuildContext context, Seat s, double width) {
+    // 오른쪽 귀퉁이(오른쪽 사람, 위 사람)는 얼굴이 오른쪽에 오게 뒤집는다
+    final mirrored = s.side == Side.right || s.side == Side.top;
+    final card = _seatCard(context, s, width, mirrored);
     return switch (s.side) {
-      Side.bottom => Positioned(left: 0, bottom: 0, child: card),
-      Side.right => Positioned(right: 0, bottom: 0, child: card),
-      Side.top => Positioned(right: 0, top: 0, child: card),
-      Side.left => Positioned(left: 0, top: 0, child: card),
+      Side.bottom => Positioned(left: 6, bottom: 6, child: card),
+      Side.right => Positioned(right: 6, bottom: 6, child: card),
+      Side.top => Positioned(right: 6, top: 6, child: card),
+      Side.left => Positioned(left: 6, top: 6, child: card),
     };
+  }
+
+  Widget _seatCard(BuildContext context, Seat s, double width, bool mirrored) {
+    final m = s.member;
+    if (m == null) return EmptySeatCard(mirrored: mirrored, width: width);
+    final game = app.game;
+    final st = game?.seat(m.id);
+    final turn = game != null && !game.over && game.turnId == m.id;
+    final out = st != null && !st.alive;
+    final isMe = m.id == app.myId;
+    final number = app.seatedPlayers.indexWhere((p) => p.id == m.id) + 1;
+
+    String label, stat, status;
+    var colors = const [Color(0xFFFFF6C2), Color(0xFFFFD447), Color(0xFFF09A1E)];
+    const red = [Color(0xFFFFC2B8), Color(0xFFFF6B57), Color(0xFFC62828)];
+    const green = [Color(0xFFD8FFD0), Color(0xFF7BE07B), Color(0xFF2E9E46)];
+    const grey = [Color(0xFFF2F5FA), Color(0xFFC3CCD9), Color(0xFF8E9AAD)];
+    if (st != null) {
+      final hidden = st.hiddenCount;
+      final rank = app.result?.where((r) => r.id == m.id).firstOrNull?.rank;
+      if (rank != null) {
+        label = '순위';
+        stat = '$rank위';
+        if (rank > 1) colors = grey;
+        status = rank == 1 ? '승리!' : '탈락';
+      } else if (out) {
+        label = '숨은 타일';
+        stat = '탈락';
+        colors = red;
+        status = '타일이 모두 공개됨';
+      } else {
+        label = '숨은 타일';
+        stat = '$hidden';
+        status = turn ? '지금 차례!' : '공개 ${st.tiles.length - hidden}개';
+      }
+    } else if (app.room?.hostId == m.id) {
+      label = '상태';
+      stat = '방장';
+      status = '모두 준비하면 시작';
+    } else {
+      label = '상태';
+      stat = m.ready ? '준비' : '대기';
+      colors = m.ready ? green : grey;
+      status = m.ready ? '준비 완료' : '준비하는 중';
+    }
+    final limit = app.room?.timeLimit ?? 0;
+    return ProfileCard(
+      key: ValueKey('seat-${m.id}'),
+      avatar: app.avatarOf(m.id),
+      name: isMe ? '${m.name} (나)' : m.name,
+      tag: '${number < 1 ? s.order + 1 : number}P',
+      color: Palette.seats[s.order % Palette.seats.length],
+      mirrored: mirrored,
+      turn: turn,
+      out: out,
+      me: isMe,
+      statLabel: label,
+      stat: stat,
+      statColors: colors,
+      status: status,
+      time: turn && limit > 0 && app.playing ? app.secondsLeft / limit : null,
+      onTap: isMe ? () => showCharacterPicker(context, app) : null,
+      width: width,
+    );
   }
 }
 
@@ -238,166 +301,6 @@ class _CloudPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CloudPainter old) => false;
-}
-
-/// 귀퉁이의 캐릭터와 이름표
-class _SeatCard extends StatelessWidget {
-  final AppState app;
-  final Seat seat;
-  final bool top; // 위쪽 귀퉁이면 캐릭터 아래에 이름표
-  const _SeatCard({required this.app, required this.seat, required this.top});
-
-  @override
-  Widget build(BuildContext context) {
-    final m = seat.member;
-    if (m == null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 62,
-              height: 26,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: const Color(0x33FFFFFF),
-                border: Border.all(color: Palette.tableLine),
-              ),
-              child: Text('빈 자리', style: txt(12, color: Palette.inkSoft)),
-            ),
-          ],
-        ),
-      );
-    }
-    final game = app.game;
-    final st = game?.seat(m.id);
-    final turn = game != null && !game.over && game.turnId == m.id;
-    final out = st != null && !st.alive;
-    final isMe = m.id == app.myId;
-
-    String sub;
-    if (st != null) {
-      sub = out ? '탈락' : (game!.over ? '승리!' : '숨은 타일 ${st.hiddenCount}개');
-    } else if (app.room?.hostId == m.id) {
-      sub = '방장';
-    } else {
-      sub = m.ready ? '준비 완료' : '대기 중';
-    }
-
-    final character = Avatar(index: seat.order, color: Palette.seats[seat.order % 4], size: 56, dim: out);
-    final plate = _NamePlate(
-      mark: '${seat.order + 1}',
-      name: isMe ? '${m.name}(나)' : m.name,
-      sub: sub,
-      turn: turn,
-      out: out,
-      ready: st == null && m.ready,
-    );
-
-    final body = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: top ? [character, const SizedBox(height: 2), plate] : [plate, const SizedBox(height: 2), character],
-      ),
-    );
-
-    if (!app.emoteVisible(m.id)) return Center(child: body);
-    final label = emojiLabels[app.emotes[m.id]!.code.clamp(0, emojiLabels.length - 1)];
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Center(child: body),
-        Positioned(
-          top: top ? 2 : null,
-          bottom: top ? null : 52,
-          right: 2,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: Colors.black87),
-            ),
-            child: Text(label, style: txt(12, bold: true)),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 두 줄짜리 이름표: 위 = [자리 번호] 닉네임, 아래 = 상태 (참고 화면의 "東 netmarble / 20,000원")
-class _NamePlate extends StatelessWidget {
-  final String mark, name, sub;
-  final bool turn, out, ready;
-  const _NamePlate({
-    required this.mark,
-    required this.name,
-    required this.sub,
-    required this.turn,
-    required this.out,
-    required this.ready,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final topColors = turn
-        ? const [Color(0xFFFFD36B), Color(0xFFF09A2A)]
-        : const [Color(0xFF6E95BE), Color(0xFF41698F)];
-    return Container(
-      width: 112,
-      decoration: BoxDecoration(border: Border.all(color: const Color(0xFF14273F))),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 19,
-            decoration: BoxDecoration(gradient: LinearGradient(colors: topColors)),
-            child: Row(
-              children: [
-                Container(
-                  width: 17,
-                  height: 17,
-                  margin: const EdgeInsets.all(1),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: const Color(0xFFC0392B), width: 1.5),
-                  ),
-                  child: Text(mark, style: txt(11, bold: true, color: const Color(0xFFC0392B))),
-                ),
-                const SizedBox(width: 3),
-                Expanded(
-                  child: Text(
-                    turn ? '▶$name' : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: txt(12, bold: true, color: turn ? Palette.ink : Colors.white),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            height: 17,
-            color: Palette.navy,
-            alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            child: Text(
-              sub,
-              maxLines: 1,
-              style: txt(
-                11,
-                bold: true,
-                color: out ? const Color(0xFFFF8A80) : (ready || turn ? Palette.turn : Colors.white),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// 가운데: 더미, 뽑은 타일, 소식, 숫자 버튼. 대기 중이면 준비/시작 안내.

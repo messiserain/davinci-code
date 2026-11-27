@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../protocol/models.dart';
-import 'avatar.dart';
+import 'characters.dart';
+import 'profile.dart';
 import 'table/tile_widget.dart';
 import 'theme.dart';
 
-/// 접속 화면: 서버 주소·포트·닉네임 (옛날 게임 접속 창 모양)
+/// 접속 화면: 캐릭터 고르기 + 서버 주소·포트·닉네임
 class ConnectScreen extends StatefulWidget {
   final AppState app;
   final String host;
@@ -51,17 +52,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Avatar(index: 1, color: Color(0xFFE0703F), size: 54),
-              SizedBox(width: 10),
-              Logo(size: 46),
-              SizedBox(width: 10),
-              Avatar(index: 0, color: Color(0xFF3AA36B), size: 54),
-            ],
-          ),
+          const Logo(size: 46),
           const SizedBox(height: 6),
           const Row(
             mainAxisSize: MainAxisSize.min,
@@ -76,7 +67,51 @@ class _ConnectScreenState extends State<ConnectScreen> {
             ],
           ),
           const SizedBox(height: 14),
-          RetroWindow(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _character(context),
+              const SizedBox(width: 22),
+              _form(app),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text('team stim · 네트워크프로그래밍', style: txt(11, color: const Color(0xFFBFD3EA))),
+        ],
+      ),
+    );
+  }
+
+  /// 내 캐릭터: 얼굴을 누르거나 [캐릭터 고르기]로 선택 창을 연다 (접속하면 HELLO에 같이 보낸다)
+  Widget _character(BuildContext context) {
+    final app = widget.app;
+    final c = characterOf(app.myAvatar);
+    return SizedBox(
+      width: 170,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: const ValueKey('connect-character'),
+              onTap: () => showCharacterPicker(context, app),
+              child: PortraitFrame(avatar: app.myAvatar, size: 150, color: const Color(0xFFFFC83A), editable: true),
+            ),
+          ),
+          const SizedBox(height: 8),
+          GoldText(c.name, size: 20),
+          Text(c.role, style: txt(12, bold: true, color: Colors.white)),
+          const SizedBox(height: 6),
+          RetroButton('캐릭터 고르기', height: 26, onPressed: () => showCharacterPicker(context, app)),
+        ],
+      ),
+    );
+  }
+
+  Widget _form(AppState app) {
+    return RetroWindow(
             title: '다빈치 코드 온라인 - 서버 접속',
             width: 380,
             child: Column(
@@ -125,12 +160,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 ],
               ],
             ),
-          ),
-          const SizedBox(height: 10),
-          Text('team stim · 네트워크프로그래밍', style: txt(11, color: const Color(0xFFBFD3EA))),
-        ],
-      ),
-    );
+          );
   }
 
   Widget _label(String t) => SizedBox(

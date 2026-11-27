@@ -8,6 +8,9 @@ const String fs = '\t';
 const String rs = '\u001E';
 const String us = '\u001F';
 
+/// 고를 수 있는 캐릭터 수 (서버 Proto.AVATARS, ui/characters.dart 목록과 같아야 한다)
+const int avatarCount = 24;
+
 class Cmd {
   // 접속과 채팅
   static const hello = 'HELLO';
@@ -17,7 +20,7 @@ class Cmd {
   static const sys = 'SYS';
   static const chat = 'CHAT';
   static const whisper = 'WHISPER';
-  static const emoji = 'EMOJI';
+  static const avatar = 'AVATAR';
   // 대기실과 방
   static const lobby = 'LOBBY';
   static const create = 'CREATE';

@@ -39,5 +39,31 @@ void main() {
         app.dispose(); // 남은 시간 타이머 정리
       });
     }
+    testWidgets('접속 화면과 캐릭터 선택 창 (${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      late final AppState app;
+      app = AppState((h, p, onLine, onClosed) async => DemoLink(onLine, (t) => app.note(t)));
+      final errors = <FlutterErrorDetails>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      await tester.pumpWidget(AppShell(app: app));
+      await tester.tap(find.byKey(const ValueKey('connect-character')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('동물'));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('pick-21')));
+      await tester.tap(find.byKey(const ValueKey('pick-ok')));
+      await tester.pumpAndSettle();
+      FlutterError.onError = old;
+      for (final e in errors) {
+        debugPrint(e.toString());
+      }
+      expect(errors, isEmpty);
+      expect(app.myAvatar, 21); // 접속 전에는 내 선택만 바뀐다
+      await tester.pumpWidget(const SizedBox());
+      app.dispose();
+    });
   }
 }

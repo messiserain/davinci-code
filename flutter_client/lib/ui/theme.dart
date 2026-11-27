@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// 2000년대 온라인 보드게임(넷마블 마작 등) 느낌의 색과 글씨.
-/// 글씨는 Windows에 들어 있는 돋움(본문)·궁서(로고)를 쓴다. 없으면 굴림·맑은 고딕으로.
+/// 온라인 보드게임(넷마블 마작 등) 느낌의 색과 입체 버튼. 글씨는 깔끔한 맑은 고딕.
+/// Windows에 들어 있는 글꼴을 쓰고, 없으면(웹·맥) 비슷한 고딕 글꼴로 대신한다.
 class Palette {
   // 창 테두리와 제목 줄
   static const navy = Color(0xFF1E3B63);
@@ -48,10 +48,9 @@ class Palette {
 
 /// 글씨체
 class Fonts {
-  static const body = 'Dotum'; // 돋움
-  static const fallback = ['Gulim', 'Malgun Gothic', 'NanumGothic'];
-  static const logo = 'Gungsuh'; // 궁서 (로고)
-  static const number = 'Tahoma'; // 타일 숫자
+  static const body = 'Malgun Gothic'; // 맑은 고딕
+  static const fallback = ['Apple SD Gothic Neo', 'Noto Sans KR', 'NanumGothic', 'sans-serif'];
+  static const number = 'Segoe UI'; // 타일 숫자
 }
 
 TextStyle txt(double size, {Color color = Palette.ink, bool bold = false}) => TextStyle(
@@ -259,15 +258,17 @@ class Logo extends StatelessWidget {
       Text(
         '다빈치',
         style: TextStyle(
-          fontFamily: Fonts.logo,
+          fontFamily: Fonts.body,
           fontFamilyFallback: Fonts.fallback,
           fontSize: size,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w900,
+          fontStyle: FontStyle.italic,
+          letterSpacing: -1,
           color: Colors.white,
           shadows: const [Shadow(color: Color(0xFF0B1A2E), offset: Offset(2, 2))],
         ),
       ),
-      const SizedBox(width: 4),
+      SizedBox(width: size * 0.3), // 기울인 글자가 옆 글자와 겹치지 않게
       Padding(
         padding: EdgeInsets.only(bottom: size * 0.08),
         child: Column(

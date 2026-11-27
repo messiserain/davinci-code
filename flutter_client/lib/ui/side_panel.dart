@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../protocol/models.dart';
-import 'avatar.dart';
+import 'characters.dart';
+import 'portrait.dart';
+import 'profile.dart';
 import 'theme.dart';
 
 class SidePanel extends StatefulWidget {
@@ -47,7 +49,7 @@ class _SidePanelState extends State<SidePanel> {
           _logoBar(),
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-            child: SizedBox(height: 118, child: _info()),
+            child: SizedBox(height: 118, child: inRoom ? _info() : _myProfile(context)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
@@ -56,7 +58,6 @@ class _SidePanelState extends State<SidePanel> {
           Expanded(
             child: Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 0), child: _chatBox()),
           ),
-          if (inRoom) _emojiRow(),
           _timeRow(),
           _inputRow(),
           _buttons(context),
@@ -84,18 +85,51 @@ class _SidePanelState extends State<SidePanel> {
     ),
   );
 
-  // ① 정보창
+  /// 대기실의 내 프로필: 얼굴을 누르면 캐릭터 선택 창
+  Widget _myProfile(BuildContext context) {
+    final c = characterOf(app.myAvatar);
+    return RetroBox(
+      title: '내 프로필',
+      color: Palette.infoBox,
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      child: Row(
+        children: [
+          MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: const ValueKey('my-profile'),
+              onTap: () => showCharacterPicker(context, app),
+              child: PortraitFrame(avatar: app.myAvatar, size: 70, color: Palette.seats[0], editable: true),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(app.myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(14, bold: true)),
+                Text('${c.name} · ${c.role}', maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(11.5, color: Palette.navy)),
+                Text(
+                  '접속 ${app.users.length}명 · 방 ${app.rooms.length}개',
+                  maxLines: 1,
+                  style: txt(11, color: Palette.inkSoft),
+                ),
+                RetroButton('캐릭터 바꾸기', height: 22, fontSize: 11, onPressed: () => showCharacterPicker(context, app)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ① 정보창 (방 안)
   Widget _info() {
-    final room = app.room;
+    final room = app.room!;
     final game = app.game;
     final rows = <(String, String)>[];
-    if (room == null) {
-      rows
-        ..add(('닉네임', app.myName))
-        ..add(('접속자', '${app.users.length}명'))
-        ..add(('열린 방', '${app.rooms.length}개'))
-        ..add(('있는 곳', '대기실'));
-    } else {
+    {
       rows
         ..add(('방 번호', '${room.id}번방'))
         ..add(('방 제목', room.title))
@@ -159,7 +193,12 @@ class _SidePanelState extends State<SidePanel> {
               padding: const EdgeInsets.symmetric(vertical: 1.5),
               child: Row(
                 children: [
-                  Text('· ${u.id == app.myId ? '${u.name}(나)' : u.name}', style: txt(12)),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: Portrait(u.avatar, size: 18, zoom: 1.4),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(u.id == app.myId ? '${u.name}(나)' : u.name, style: txt(12)),
                   const Spacer(),
                   Text(u.roomId == 0 ? '대기실' : '${u.roomId}번방', style: txt(11, color: Palette.inkSoft)),
                 ],
@@ -219,18 +258,6 @@ class _SidePanelState extends State<SidePanel> {
         return Text('$head : ${l.text}', style: txt(12, color: const Color(0xFF8E3FB0)));
     }
   }
-
-  Widget _emojiRow() => Padding(
-    padding: const EdgeInsets.fromLTRB(6, 5, 6, 0),
-    child: Wrap(
-      spacing: 3,
-      runSpacing: 3,
-      children: [
-        for (var i = 0; i < emojiLabels.length; i++)
-          RetroButton(emojiLabels[i], height: 22, fontSize: 11, onPressed: () => app.sendEmoji(i)),
-      ],
-    ),
-  );
 
   // ⑥ 남은 시간 (칸으로 나뉜 막대)
   Widget _timeRow() {
