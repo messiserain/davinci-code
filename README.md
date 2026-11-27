@@ -95,8 +95,9 @@ flutter run -d windows -t lib/main_demo.dart    # 미리보기: 서버 없이 2�
 
 창을 여러 개 띄워 시험할 때는 만든 실행 파일에 인자를 줘요: `davinci_client.exe --name 재윤 --auto` (바로 접속).
 
-> **경로에 한글이 있으면 안 되는 경우가 있어요.** `flutter run`(디버그)은 되지만, `flutter build windows --release`와 `flutter analyze`는
-> 폴더 경로에 한글이 있으면 실패해요 (Flutter 도구의 문제). 이 레포를 `C:\dev\davinci-code`처럼 영어로만 된 경로에 두면 안전해요.
+> **레포는 `C:\dev\davinci-code`처럼 짧은 영어 경로에 두세요.** `flutter run`(디버그)은 어디서나 되지만,
+> 경로에 한글이 있으면 `flutter build windows --release`와 `flutter analyze`가 실패하고 (Flutter 도구의 문제),
+> 경로가 너무 길면(Windows 260자 제한) Windows 빌드 자체가 실패해요.
 
 ### 3) 시험
 
