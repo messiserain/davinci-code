@@ -1,4 +1,4 @@
-// 오른쪽 패널 (참고 화면의 ①정보 ⑤채팅 ⑥시간·버튼 자리)
+// 오른쪽 패널 (참고 화면 배치: 로고 → ①정보창 → 기록 → ⑤채팅 → ⑥TIME·입력 → 버튼)
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -17,7 +17,6 @@ class SidePanel extends StatefulWidget {
 class _SidePanelState extends State<SidePanel> {
   final _input = TextEditingController();
   final _focus = FocusNode();
-  bool _showLog = false;
 
   AppState get app => widget.app;
 
@@ -38,322 +37,301 @@ class _SidePanelState extends State<SidePanel> {
   Widget build(BuildContext context) {
     final inRoom = app.room != null;
     return Container(
-      color: Palette.panel,
+      decoration: const BoxDecoration(
+        color: Palette.panel,
+        border: Border(left: BorderSide(color: Palette.frame, width: 3)),
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _info(),
-          const Divider(height: 1, color: Palette.panelLine),
-          if (inRoom) _tabs(),
-          Expanded(child: _showLog && inRoom ? _logList() : _chatList()),
-          const Divider(height: 1, color: Palette.panelLine),
+          _logoBar(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            child: SizedBox(height: 118, child: _info()),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+            child: SizedBox(height: inRoom ? 118 : 150, child: inRoom ? _logBox() : _usersBox()),
+          ),
+          Expanded(
+            child: Padding(padding: const EdgeInsets.fromLTRB(6, 6, 6, 0), child: _chatBox()),
+          ),
           if (inRoom) _emojiRow(),
+          _timeRow(),
           _inputRow(),
-          if (app.playing && (app.room?.timeLimit ?? 0) > 0) _timerBar(),
           _buttons(context),
         ],
       ),
     );
   }
 
-  // ① 정보
+  Widget _logoBar() => Container(
+    height: 54,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    decoration: const BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Palette.navyLight, Palette.navy],
+      ),
+    ),
+    child: Row(
+      children: [
+        const Logo(size: 30),
+        const Spacer(),
+        Text('온라인', style: txt(12, bold: true, color: const Color(0xFFBFD3EA))),
+      ],
+    ),
+  );
+
+  // ① 정보창
   Widget _info() {
     final room = app.room;
+    final game = app.game;
+    final rows = <(String, String)>[];
     if (room == null) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+      rows
+        ..add(('닉네임', app.myName))
+        ..add(('접속자', '${app.users.length}명'))
+        ..add(('열린 방', '${app.rooms.length}개'))
+        ..add(('있는 곳', '대기실'));
+    } else {
+      rows
+        ..add(('방 번호', '${room.id}번방'))
+        ..add(('방 제목', room.title))
+        ..add(('인원', '${room.members.length} / ${room.max}명'))
+        ..add(('제한시간', room.timeLimit == 0 ? '없음' : '${room.timeLimit}초'));
+      if (game != null) {
+        rows.add(('남은 더미', '검정 ${game.blackLeft} · 흰색 ${game.whiteLeft}'));
+      } else {
+        rows.add(('방장', app.nameOf(room.hostId)));
+      }
+    }
+    return RetroBox(
+      title: '정보창',
+      color: Palette.infoBox,
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 2),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (final r in rows)
             Row(
               children: [
-                const Icon(Icons.people_alt_rounded, size: 18, color: Palette.inkSoft),
-                const SizedBox(width: 6),
-                Text('접속자 ${app.users.length}명', style: const TextStyle(fontWeight: FontWeight.w800)),
+                SizedBox(
+                  width: 62,
+                  child: Text(r.$1, style: txt(12, color: Palette.navy)),
+                ),
+                Text(': ', style: txt(12)),
+                Expanded(
+                  child: Text(r.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(12, bold: true)),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 96,
-              child: ListView(
-                children: [
-                  for (final u in app.users)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: InkWell(
-                        onTap: u.id == app.myId ? null : () => _whisperTo(u.name),
-                        child: Row(
-                          children: [
-                            Text(u.id == app.myId ? '${u.name} (나)' : u.name),
-                            const Spacer(),
-                            Text(
-                              u.roomId == 0 ? '로비' : '방 #${u.roomId}',
-                              style: const TextStyle(color: Palette.inkSoft, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    final game = app.game;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '#${room.id}  ${room.title}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-          ),
-          const SizedBox(height: 6),
-          _infoRow('인원', '${room.members.length} / ${room.max}명'),
-          _infoRow('제한시간', room.timeLimit == 0 ? '없음' : '단계당 ${room.timeLimit}초'),
-          _infoRow('방장', app.nameOf(room.hostId)),
-          if (game != null) _infoRow('남은 더미', '검정 ${game.blackLeft} · 흰색 ${game.whiteLeft}'),
         ],
       ),
     );
   }
 
-  Widget _infoRow(String k, String v) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 1.5),
-    child: Row(
+  Widget _logBox() {
+    final lines = app.log;
+    return RetroBox(
+      title: '추리 기록',
+      color: Palette.panelLight,
+      padding: const EdgeInsets.fromLTRB(6, 2, 4, 2),
+      child: ListView.builder(
+        reverse: true,
+        itemCount: lines.length,
+        itemBuilder: (_, i) => Text(lines[lines.length - 1 - i], style: txt(11, color: Palette.inkSoft)),
+      ),
+    );
+  }
+
+  Widget _usersBox() => RetroBox(
+    title: '접속자 목록',
+    color: Palette.panelLight,
+    padding: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+    child: ListView(
       children: [
-        SizedBox(
-          width: 72,
-          child: Text(k, style: const TextStyle(color: Palette.inkSoft, fontSize: 13)),
-        ),
-        Expanded(
-          child: Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        ),
+        for (final u in app.users)
+          InkWell(
+            onTap: u.id == app.myId ? null : () => _whisperTo(u.name),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1.5),
+              child: Row(
+                children: [
+                  Text('· ${u.id == app.myId ? '${u.name}(나)' : u.name}', style: txt(12)),
+                  const Spacer(),
+                  Text(u.roomId == 0 ? '대기실' : '${u.roomId}번방', style: txt(11, color: Palette.inkSoft)),
+                ],
+              ),
+            ),
+          ),
       ],
     ),
   );
 
-  Widget _tabs() {
-    Widget tab(String label, bool on, VoidCallback tap) => Expanded(
-      child: InkWell(
-        onTap: tap,
-        child: Container(
-          height: 38,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: on ? Palette.table : Palette.panelLine, width: on ? 3 : 1),
-            ),
-          ),
-          child: Text(label, style: TextStyle(fontWeight: on ? FontWeight.w800 : FontWeight.w500)),
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        tab('채팅', !_showLog, () => setState(() => _showLog = false)),
-        tab('추리 기록', _showLog, () => setState(() => _showLog = true)),
-      ],
-    );
-  }
-
-  // ⑤ 채팅 (reverse로 그려서 새 글이 항상 아래에 보인다)
-  Widget _chatList() {
+  // ⑤ 채팅: 옛날 게임처럼 말풍선 없이 한 줄씩 (reverse라서 새 글이 항상 아래에 보인다)
+  Widget _chatBox() {
     final lines = app.chat;
-    if (lines.isEmpty) {
-      return const Center(
-        child: Text(
-          '아직 대화가 없어요.\n"/w 닉네임 내용"으로 귓속말을 보낼 수 있어요.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Palette.inkSoft, fontSize: 13),
-        ),
-      );
-    }
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.all(10),
-      itemCount: lines.length,
-      itemBuilder: (_, i) => _line(lines[lines.length - 1 - i]),
+    return Container(
+      decoration: insetBox(),
+      padding: const EdgeInsets.fromLTRB(5, 3, 3, 3),
+      child: lines.isEmpty
+          ? Align(
+              alignment: Alignment.topLeft,
+              child: Text('## 귓속말은 "/w 닉네임 내용" ##', style: txt(12, color: Palette.notice)),
+            )
+          : ListView.builder(
+              reverse: true,
+              itemCount: lines.length,
+              itemBuilder: (_, i) =>
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 1), child: _line(lines[lines.length - 1 - i])),
+            ),
     );
   }
 
   Widget _line(ChatLine l) {
     switch (l.kind) {
       case LineKind.sys:
+        return Text('## ${l.text} ##', style: txt(12, color: Palette.notice));
       case LineKind.error:
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: l.kind == LineKind.error ? const Color(0xFFFDECEC) : const Color(0xFFF0F3F6),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                l.text,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: l.kind == LineKind.error ? const Color(0xFFC0392B) : Palette.inkSoft,
-                ),
-              ),
-            ),
-          ),
-        );
+        return Text('[알림] ${l.text}', style: txt(12, color: Palette.revealed));
       case LineKind.outgoing:
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Text(
-            '보낼 메시지: ${l.text}',
-            style: const TextStyle(fontFamily: 'Consolas', fontSize: 12, color: Palette.inkSoft),
-          ),
-        );
+        return Text('[보낼 메시지] ${l.text}', style: txt(11, color: Palette.inkSoft));
       case LineKind.chat:
-      case LineKind.whisper:
-        final whisper = l.kind == LineKind.whisper;
         final color = Palette.chatColor(app.colorIndexOf(l.senderId));
-        final head = whisper ? (l.mine ? '귓속말 → ${l.to}' : '${l.name} → 나 (귓속말)') : (l.mine ? '' : l.name);
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            crossAxisAlignment: l.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        return Text.rich(
+          TextSpan(
             children: [
-              if (head.isNotEmpty)
-                Text(
-                  head,
-                  style: TextStyle(fontSize: 11, color: whisper ? Palette.inkSoft : color, fontWeight: FontWeight.w700),
-                ),
-              const SizedBox(height: 2),
-              Container(
-                constraints: const BoxConstraints(maxWidth: 220),
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                decoration: BoxDecoration(
-                  color: whisper ? Colors.white : color,
-                  borderRadius: BorderRadius.circular(12),
-                  border: whisper ? Border.all(color: color, width: 2) : null,
-                ),
-                child: Text(l.text, style: TextStyle(color: whisper ? Palette.ink : Colors.white)),
+              TextSpan(
+                text: l.name,
+                style: txt(12, bold: true, color: color),
+              ),
+              TextSpan(
+                text: ' : ${l.text}',
+                style: txt(12, color: l.mine ? Palette.mine : Palette.ink),
               ),
             ],
           ),
         );
+      case LineKind.whisper:
+        final head = l.mine ? '[귓속말] 나 → ${l.to}' : '[귓속말] ${l.name} → 나';
+        return Text('$head : ${l.text}', style: txt(12, color: const Color(0xFF8E3FB0)));
     }
   }
 
-  Widget _logList() {
-    final lines = app.log;
-    return ListView.builder(
-      reverse: true,
-      padding: const EdgeInsets.all(10),
-      itemCount: lines.length,
-      itemBuilder: (_, i) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Text(lines[lines.length - 1 - i], style: const TextStyle(fontSize: 13)),
-      ),
-    );
-  }
-
   Widget _emojiRow() => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+    padding: const EdgeInsets.fromLTRB(6, 5, 6, 0),
+    child: Wrap(
+      spacing: 3,
+      runSpacing: 3,
       children: [
-        for (var i = 0; i < emojiIcons.length; i++)
-          Tooltip(
-            message: emojiIcons[i].$2,
-            child: IconButton(
-              visualDensity: VisualDensity.compact,
-              onPressed: () => app.sendEmoji(i),
-              icon: Icon(emojiIcons[i].$1, color: Palette.others[i % 3]),
-            ),
-          ),
+        for (var i = 0; i < emojiLabels.length; i++)
+          RetroButton(emojiLabels[i], height: 22, fontSize: 11, onPressed: () => app.sendEmoji(i)),
       ],
     ),
   );
+
+  // ⑥ 남은 시간 (칸으로 나뉜 막대)
+  Widget _timeRow() {
+    final total = app.room?.timeLimit ?? 0;
+    final left = app.playing ? app.secondsLeft : 0;
+    final ratio = total == 0 ? 0.0 : (left / total).clamp(0.0, 1.0);
+    const cells = 20;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+      child: Row(
+        children: [
+          Text('TIME', style: txt(12, bold: true, color: Palette.navy)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Container(
+              height: 12,
+              padding: const EdgeInsets.all(1.5),
+              decoration: insetBox(color: const Color(0xFF14273F)),
+              child: Row(
+                children: [
+                  for (var i = 0; i < cells; i++)
+                    Expanded(
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 1),
+                        color: i < (ratio * cells).ceil()
+                            ? (left <= 5 ? Palette.revealed : const Color(0xFF3F8EE0))
+                            : const Color(0xFF26405F),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 30,
+            child: Text(total == 0 || !app.playing ? '-' : '$left초', style: txt(11, color: Palette.inkSoft)),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _inputRow() => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+    padding: const EdgeInsets.fromLTRB(6, 5, 6, 0),
     child: Row(
       children: [
+        Text('내 이야기', style: txt(12, bold: true, color: Palette.navy)),
+        const SizedBox(width: 5),
         Expanded(
-          child: TextField(
-            controller: _input,
-            focusNode: _focus,
-            maxLength: 200,
-            decoration: const InputDecoration(
-              hintText: '메시지를 입력하세요',
-              counterText: '',
-              isDense: true,
-              border: OutlineInputBorder(),
+          child: SizedBox(
+            height: 26,
+            child: TextField(
+              controller: _input,
+              focusNode: _focus,
+              maxLength: 200,
+              style: txt(12),
+              decoration: const InputDecoration(counterText: '', hintText: '채팅 입력'),
+              onSubmitted: (_) => _send(),
             ),
-            onSubmitted: (_) => _send(),
           ),
         ),
-        IconButton(
-          onPressed: _send,
-          icon: const Icon(Icons.send_rounded, color: Palette.table),
-        ),
+        const SizedBox(width: 4),
+        RetroButton('보내기', height: 26, onPressed: _send),
       ],
     ),
   );
 
-  // ⑥ 남은 시간
-  Widget _timerBar() {
-    final total = app.room!.timeLimit;
-    final left = app.secondsLeft;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
-      child: Row(
-        children: [
-          const Text(
-            'TIME',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Palette.inkSoft),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: LinearProgressIndicator(
-              value: total == 0 ? 0 : left / total,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(4),
-              color: left <= 5 ? const Color(0xFFE05555) : Palette.table,
-              backgroundColor: Palette.panelLine,
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(width: 30, child: Text('$left초', style: const TextStyle(fontSize: 12))),
-        ],
-      ),
-    );
-  }
-
   Widget _buttons(BuildContext context) {
-    final inRoom = app.room != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton.icon(
-              icon: Icon(inRoom ? Icons.logout_rounded : Icons.power_settings_new_rounded, size: 18),
-              label: Text(inRoom ? (app.playing ? '나가기 (기권)' : '방 나가기') : '접속 끊기'),
-              onPressed: () async {
-                if (!inRoom) {
-                  app.disconnect();
-                } else if (!app.playing) {
-                  app.leaveRoom();
-                } else if (await _confirm(context, '게임 중에 나가면 기권으로 처리돼요. 나갈까요?')) {
-                  app.leaveRoom();
-                }
-              },
-            ),
+    final room = app.room;
+    final List<Widget> buttons;
+    if (room == null) {
+      buttons = [Expanded(child: RetroButton('접속 끊기', height: 30, onPressed: app.disconnect))];
+    } else {
+      final me = room.member(app.myId);
+      final waiting = app.game == null;
+      final ready = me?.ready ?? false;
+      buttons = [
+        if (waiting && app.isHost)
+          Expanded(child: RetroButton('시작', height: 30, primary: true, onPressed: app.startGame)),
+        if (waiting && !app.isHost)
+          Expanded(child: RetroButton(ready ? '준비 취소' : '준비', height: 30, onPressed: () => app.setReady(!ready))),
+        if (waiting) const SizedBox(width: 4),
+        Expanded(
+          child: RetroButton(
+            app.playing ? '나가기 (기권)' : '방 나가기',
+            height: 30,
+            onPressed: () async {
+              if (!app.playing) {
+                app.leaveRoom();
+              } else if (await _confirm(context, '게임 중에 나가면 기권으로 처리됩니다. 나갈까요?')) {
+                app.leaveRoom();
+              }
+            },
           ),
-        ],
-      ),
+        ),
+      ];
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+      child: Row(children: buttons),
     );
   }
 
@@ -366,12 +344,28 @@ class _SidePanelState extends State<SidePanel> {
   static Future<bool> _confirm(BuildContext context, String text) async {
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
-        content: Text(text),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('취소')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('나가기')),
-        ],
+      builder: (c) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: RetroWindow(
+          title: '알림',
+          width: 320,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(text, style: txt(12)),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  RetroButton('나가기', width: 80, primary: true, onPressed: () => Navigator.pop(c, true)),
+                  const SizedBox(width: 6),
+                  RetroButton('취소', width: 80, onPressed: () => Navigator.pop(c, false)),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
     return ok ?? false;
