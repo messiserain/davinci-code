@@ -1,0 +1,22 @@
+name: davinci_client
+description: "다빈치 코드 온라인 (팀 stim) - Flutter 클라이언트"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.2
+
+# 외부 패키지는 쓰지 않는다 (Flutter SDK만). 소켓은 dart:io, 화면 상태는 ChangeNotifier로 직접 관리한다.
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
