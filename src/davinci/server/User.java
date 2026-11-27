@@ -11,6 +11,8 @@ final class User {
     final ArrayDeque<Long> recent = new ArrayDeque<>();
     /** 들어가 있는 방. 로비에 있으면 null. 게임 로직 스레드에서만 쓴다 */
     Room room;
+    /** 고른 캐릭터 번호 (0 ~ Proto.AVATARS-1). 게임 로직 스레드에서만 쓴다 */
+    int avatar;
 
     User(int id, String name, Connection conn) {
         this.id = id;

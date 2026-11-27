@@ -41,6 +41,7 @@ class TileWidget extends StatelessWidget {
         '${tile.number}',
         style: TextStyle(
           fontFamily: Fonts.number,
+          fontFamilyFallback: const ['Tahoma', 'Arial'],
           fontSize: short * 0.5,
           fontWeight: FontWeight.bold,
           color: fg,

@@ -46,6 +46,7 @@ final class Hub {
         on(Proto.CHAT, (u, m) -> chat(u, m.s(0)));
         on(Proto.WHISPER, (u, m) -> whisper(u, m.s(0), m.s(1)));
         on(Proto.HELLO, (u, m) -> u.send(error("ALREADY", "이미 접속해 있어요.")));
+        on(Proto.AVATAR, (u, m) -> avatar(u, m.i(0, -1)));
         // 게임 담당 명령어 (방·준비·타일 등)는 GameHandlers에서 등록한다
         new GameHandlers(this, server).register();
     }
@@ -79,7 +80,7 @@ final class Hub {
         server.log("[받음] " + (c.user == null ? c.remote : c.user.name) + " : " + Proto.pretty(line));
         if (c.user == null) {
             // 닉네임을 등록하기 전에는 HELLO만 받는다
-            if (m.cmd.equals(Proto.HELLO)) hello(c, m.s(0));
+            if (m.cmd.equals(Proto.HELLO)) hello(c, m.s(0), m.i(1, 0));
             else c.send(error("NOT_HELLO", "먼저 닉네임을 등록해 주세요."));
             return;
         }
@@ -88,7 +89,7 @@ final class Hub {
         else h.handle(c.user, m);
     }
 
-    private void hello(Connection c, String raw) {
+    private void hello(Connection c, String raw, int avatar) {
         String name = Proto.clean(raw, 20);
         String why = checkName(name);
         if (why != null) {
@@ -100,9 +101,10 @@ final class Hub {
             return;
         }
         User u = new User(nextId++, name, c);
+        u.avatar = validAvatar(avatar) ? avatar : 0; // 없는 번호면 0번 캐릭터
         c.user = u;
         users.put(u.id, u);
-        u.send(encode(Proto.WELCOME, u.id, u.name));          // WriteOne
+        u.send(encode(Proto.WELCOME, u.id, u.name, u.avatar)); // WriteOne
         for (Consumer<User> l : enterListeners) l.accept(u);   // 방 목록(LOBBY)
         sendTo(audience(u), encode(Proto.SYS, name + "님이 들어왔어요.")); // 로비에 있는 사람들
         broadcastUsers();
@@ -135,6 +137,21 @@ final class Hub {
         String line = encode(Proto.WHISPER, from.id, from.name, to.name, text);
         to.send(line);
         from.send(line);
+    }
+
+    /** 캐릭터 바꾸기: 번호를 확인하고 모두에게 접속자 목록(USERS)을 다시 보낸다. 방·게임판의 얼굴도 이 목록으로 그린다. */
+    private void avatar(User u, int avatar) {
+        if (!validAvatar(avatar)) {
+            u.send(error("BAD_FORMAT", "없는 캐릭터예요."));
+            return;
+        }
+        if (u.avatar == avatar) return;
+        u.avatar = avatar;
+        broadcastUsers();
+    }
+
+    private static boolean validAvatar(int a) {
+        return a >= 0 && a < Proto.AVATARS;
     }
 
     /** 최근 floodMs 안에 floodCount개를 이미 보냈으면 거절하고 true. 아니면 이번 것을 기록하고 false. */
@@ -174,10 +191,10 @@ final class Hub {
         return Collections.unmodifiableCollection(users.values());
     }
 
-    /** 접속자 목록을 모두에게 보낸다. 있는곳: 0이면 로비, 아니면 방 번호. 방을 드나들 때도 부른다. */
+    /** 접속자 목록을 모두에게 보낸다. 있는곳: 0이면 로비, 아니면 방 번호. 방을 드나들 때와 캐릭터를 바꿀 때도 부른다. */
     void broadcastUsers() {
         List<String> recs = new ArrayList<>();
-        for (User u : users.values()) recs.add(Proto.record(u.id, u.name, u.room == null ? 0 : u.room.id));
+        for (User u : users.values()) recs.add(Proto.record(u.id, u.name, u.room == null ? 0 : u.room.id, u.avatar));
         broadcast(encode(Proto.USERS, Proto.list(recs)));
     }
 

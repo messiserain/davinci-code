@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import 'avatar.dart';
+import 'profile.dart';
 import 'side_panel.dart';
 import 'table/table_view.dart';
 import 'theme.dart';
@@ -58,7 +58,7 @@ class _Result extends StatelessWidget {
                 children: [
                   for (final r in ranks)
                     SizedBox(
-                      height: 50,
+                      height: 52,
                       child: Row(
                         children: [
                           SizedBox(
@@ -68,10 +68,11 @@ class _Result extends StatelessWidget {
                               style: txt(14, bold: true, color: r.rank == 1 ? Palette.revealed : Palette.inkSoft),
                             ),
                           ),
-                          Avatar(
-                            index: app.seatOrderOf(r.id).clamp(0, 3),
-                            color: Palette.seats[app.seatOrderOf(r.id).clamp(0, 3)],
-                            size: 36,
+                          PortraitFrame(
+                            avatar: app.avatarOf(r.id),
+                            size: 40,
+                            color: r.rank == 1 ? const Color(0xFFFFC83A) : const Color(0xFF8FA3BF),
+                            dim: r.rank != 1,
                           ),
                           const SizedBox(width: 8),
                           Text(r.id == app.myId ? '${r.name} (나)' : r.name, style: txt(13, bold: true)),

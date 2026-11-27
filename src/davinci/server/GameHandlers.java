@@ -16,7 +16,7 @@ import davinci.common.Tile;
 
 /**
  * 게임 담당 명령어: 대기실과 방(CREATE·ENTER·READY·START·LEAVE), 게임 진행(DRAW·GUESS·STOP·REVEAL),
- * 이모티콘(EMOJI), 턴 제한시간, 나간 사람 기권 처리.
+ * 턴 제한시간, 나간 사람 기권 처리.
  *
  * 채팅 담당 코드(Hub)는 고치지 않고 hub.on으로 명령어를 등록한다. 규칙 판정은 GameState가 하고,
  * 여기서는 판정 결과를 메시지로 바꿔 방 사람들에게 보내기만 한다.
@@ -35,7 +35,6 @@ final class GameHandlers {
     private final GameServer server;
     private final Map<Integer, Room> rooms = new LinkedHashMap<>();
     private final Map<Integer, String> names = new HashMap<>(); // 게임에 나온 사람 이름 (나간 뒤에도 결과에 쓴다)
-    private final Map<Integer, Long> lastEmoji = new HashMap<>();
     private final Random random = new Random();
     private int nextRoomId = 1;
 
@@ -54,7 +53,6 @@ final class GameHandlers {
         hub.on(Proto.GUESS, (u, m) -> guess(u, m));
         hub.on(Proto.STOP, (u, m) -> play(u, g -> g.stop(u.id)));
         hub.on(Proto.REVEAL, (u, m) -> play(u, g -> g.reveal(u.id, m.i(0, -1))));
-        hub.on(Proto.EMOJI, (u, m) -> emoji(u, m.i(0, -1)));
         hub.onEnter(u -> u.send(lobbyLine()));             // 닉네임을 등록하면 방 목록부터 보여 준다
         hub.onLeave(u -> {                                 // 접속이 끊긴 사람: 방에서 빼고 게임 중이면 기권
             if (u.room != null) leave(u, null);
@@ -288,20 +286,6 @@ final class GameHandlers {
         } catch (GameException e) {
             server.log("시간 초과 처리 실패: " + e.getMessage());
         }
-    }
-
-    // ================================================================ 이모티콘
-
-    private void emoji(User u, int code) {
-        if (code < 0 || code > 5) {
-            u.send(Hub.error("BAD_FORMAT", "없는 이모티콘이에요."));
-            return;
-        }
-        long now = System.currentTimeMillis();
-        Long last = lastEmoji.get(u.id);
-        if (last != null && now - last < 800) return; // 너무 자주 누르면 조용히 무시
-        lastEmoji.put(u.id, now);
-        hub.sendTo(hub.audience(u), encode(Proto.EMOJI, u.id, code));
     }
 
     // ================================================================ 보내기

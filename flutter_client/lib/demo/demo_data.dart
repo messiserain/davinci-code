@@ -7,17 +7,18 @@ import '../protocol/proto.dart';
 const me = 1;
 const _names = {1: '재윤', 2: '제윤', 3: '민수', 4: '하늘'};
 
+/// 예시 캐릭터 (미리보기에서 내 캐릭터를 바꾸면 여기도 바뀐다)
+final Map<int, int> demoAvatars = {1: 0, 2: 9, 3: 20, 4: 1};
+
 String _rec(List<Object> v) => v.join(us);
 String _list(List<String> recs) => recs.join(rs);
 
-String _welcome() => encode(Cmd.welcome, [me, _names[me]]);
+String _welcome() => encode(Cmd.welcome, [me, _names[me], demoAvatars[me]]);
 
-String _users() => encode(Cmd.users, [
+/// USERS: ID, 닉네임, 있는곳(0 로비 / 방 번호), 캐릭터
+String _users({int room = 1}) => encode(Cmd.users, [
   _list([
-    _rec([1, '재윤', 0]),
-    _rec([2, '제윤', 1]),
-    _rec([3, '민수', 1]),
-    _rec([4, '하늘', 0]),
+    for (final id in _names.keys) _rec([id, _names[id]!, id == 4 && room == 1 ? 0 : room, demoAvatars[id]!]),
   ]),
 ]);
 
@@ -60,11 +61,11 @@ String _state(
   ]),
 ]);
 
-/// 미리보기 장면들. 이름 → 넣을 메시지 목록
-final Map<String, List<String>> scenes = {
+/// 미리보기 장면들. 이름 → 넣을 메시지 목록 (부를 때마다 새로 만들어서 바꾼 캐릭터가 반영된다)
+Map<String, List<String>> get scenes => {
   '로비': [
     _welcome(),
-    _users(),
+    _users(room: 0),
     encode(Cmd.lobby, [
       _list([
         _rec([1, 2, 4, 'WAIT', 0, '초보만 오세요']),
@@ -87,6 +88,7 @@ final Map<String, List<String>> scenes = {
   ],
   '2인 게임': [
     _welcome(),
+    _users(),
     _room(2, [1, 2], ready: [2]),
     _gameStart([1, 2]),
     encode(Cmd.guessed, [2, 1, 3, 8, 'OK']),
@@ -98,6 +100,7 @@ final Map<String, List<String>> scenes = {
   ],
   '3인 게임': [
     _welcome(),
+    _users(),
     _room(3, [1, 2, 3], ready: [2, 3]),
     _gameStart([1, 2, 3]),
     encode(Cmd.guessed, [1, 2, 1, 4, 'OK']),
@@ -107,17 +110,18 @@ final Map<String, List<String>> scenes = {
   ],
   '4인 게임': [
     _welcome(),
+    _users(),
     _room(4, [1, 2, 3, 4], ready: [2, 3, 4]),
     _gameStart([1, 2, 3, 4]),
     encode(Cmd.guessed, [2, 4, 2, 10, 'OK']),
     encode(Cmd.turn, [3]),
     _state('GUESS', 3, 5, 5, 21, 'B?', {1: 'W1-B4-W6', 2: 'B0*-W?-B?', 3: 'B?-W5*-B9*-W?', 4: 'W?-B?-W10*'}),
-    encode(Cmd.emoji, [4, 2]),
     encode(Cmd.chat, [4, '하늘', '벌써 하나 열렸어요 ㅠㅠ']),
     encode(Cmd.chat, [3, '민수', '이번엔 제윤님 차례 노립니다']),
   ],
   '결과 (3인)': [
     _welcome(),
+    _users(),
     _room(3, [1, 2, 3], ready: [2, 3]),
     _gameStart([1, 2, 3]),
     encode(Cmd.elim, [3]),
@@ -142,7 +146,7 @@ final Map<String, List<String>> scenes = {
   ],
 };
 
-/// 미리보기용 연결: 채팅·귓속말·이모티콘은 내가 보낸 것처럼 돌려주고,
+/// 미리보기용 연결: 채팅·귓속말·캐릭터 바꾸기는 서버가 돌려줄 메시지를 대신 만들어 주고,
 /// 다른 요청은 서버로 보낼 메시지를 채팅창에 보여 주기만 한다.
 class DemoLink implements Link {
   final void Function(String line) onLine;
@@ -154,6 +158,7 @@ class DemoLink implements Link {
     final m = Msg.parse(line);
     switch (m.cmd) {
       case Cmd.hello:
+        demoAvatars[me] = m.i(1).clamp(0, avatarCount - 1);
         for (final l in scenes['로비']!) {
           onLine(l);
         }
@@ -161,8 +166,10 @@ class DemoLink implements Link {
         onLine(encode(Cmd.chat, [me, _names[me], m.s(0)]));
       case Cmd.whisper:
         onLine(encode(Cmd.whisper, [me, _names[me], m.s(0), m.s(1)]));
-      case Cmd.emoji:
-        onLine(encode(Cmd.emoji, [me, m.i(0)]));
+      case Cmd.avatar:
+        note(pretty(line));
+        demoAvatars[me] = m.i(0).clamp(0, avatarCount - 1);
+        onLine(_users());
       default:
         note(pretty(line)); // 서버가 있다면 이 메시지가 간다
     }

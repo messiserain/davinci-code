@@ -108,12 +108,20 @@ class LobbyRoom {
       LobbyRoom(int.parse(r[0]), int.parse(r[1]), int.parse(r[2]), r[3] == 'PLAY', r[4] == '1', r[5]);
 }
 
-/// USERS의 접속자 한 명: ID, 닉네임, 있는 곳(0이면 로비, 아니면 방 번호)
+/// USERS의 접속자 한 명: ID, 닉네임, 있는 곳(0이면 로비, 아니면 방 번호), 캐릭터 번호
 class UserEntry {
   final int id;
   final String name;
   final int roomId;
-  const UserEntry(this.id, this.name, this.roomId);
+  final int avatar;
+  const UserEntry(this.id, this.name, this.roomId, [this.avatar = 0]);
+
+  factory UserEntry.parse(List<String> r) => UserEntry(
+    int.tryParse(r[0]) ?? 0,
+    r.length > 1 ? r[1] : '',
+    r.length > 2 ? int.tryParse(r[2]) ?? 0 : 0,
+    r.length > 3 ? int.tryParse(r[3]) ?? 0 : 0,
+  );
 }
 
 class Rank {

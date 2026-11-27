@@ -78,13 +78,15 @@ public final class ChatTest {
 
         System.out.println("- 닉네임 등록");
         Raw a = new Raw(port);
-        a.send(Proto.HELLO, "재윤");
+        a.send(Proto.HELLO, "재윤", 5);
         Msg wa = a.expect(Proto.WELCOME);
-        check(wa.i(0, 0) == 1 && wa.s(1).equals("재윤"), "재윤 접속 → WELCOME 1");
-        check(a.expect(Proto.USERS).list(0).size() == 1, "접속자 목록 1명");
+        check(wa.i(0, 0) == 1 && wa.s(1).equals("재윤") && wa.i(2, -1) == 5, "재윤 접속 → WELCOME 1 (캐릭터 5)");
+        java.util.List<String[]> u1 = a.expect(Proto.USERS).list(0);
+        check(u1.size() == 1 && u1.get(0)[3].equals("5"), "접속자 목록 1명 (ID,닉네임,있는곳,캐릭터)");
         Raw b = new Raw(port);
-        b.send(Proto.HELLO, "제윤");
-        check(b.expect(Proto.WELCOME).i(0, 0) == 2, "제윤 접속 → WELCOME 2");
+        b.send(Proto.HELLO, "제윤", 999);
+        Msg wel = b.expect(Proto.WELCOME);
+        check(wel.i(0, 0) == 2 && wel.i(2, -1) == 0, "제윤 접속 → WELCOME 2 (없는 캐릭터 번호는 0번으로)");
         check(a.expect(Proto.SYS).s(0).equals("제윤님이 들어왔어요."), "먼저 들어온 재윤에게 입장 알림");
         check(a.expect(Proto.USERS).list(0).size() == 2, "재윤의 접속자 목록이 2명으로 바뀜");
 

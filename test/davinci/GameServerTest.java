@@ -172,10 +172,13 @@ public final class GameServerTest {
         check(a.expect(Proto.PLACED).s(2).equals("1"), "틀리면 뽑은 타일을 공개해서 넣음 (PLACED 1)");
         check(a.expect(Proto.TURN).i(0, -1) == a.id, "틀리면 차례가 넘어감");
 
-        System.out.println("- 이모티콘과 기권");
-        a.send(Proto.EMOJI, 2);
-        Msg em = b.expect(Proto.EMOJI);
-        check(em.i(0, -1) == a.id && em.i(1, -1) == 2, "이모티콘은 방 사람에게");
+        System.out.println("- 캐릭터 바꾸기와 기권");
+        a.send(Proto.AVATAR, 7);
+        boolean seen = false;
+        for (String[] r : b.expect(Proto.USERS).list(0)) if (r[0].equals(String.valueOf(a.id))) seen = r[3].equals("7");
+        check(seen, "게임 중에 캐릭터를 바꾸면 모두에게 USERS (캐릭터 7)");
+        a.send(Proto.AVATAR, Proto.AVATARS);
+        check(a.error().equals("BAD_FORMAT"), "없는 캐릭터 번호는 거절");
         b.s.close(); // b의 접속이 끊김
         Msg ff = a.expect(Proto.FORFEIT);
         check(ff.i(0, -1) == b.id, "접속이 끊기면 기권 (FORFEIT)");

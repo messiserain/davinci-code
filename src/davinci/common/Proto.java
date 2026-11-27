@@ -21,14 +21,17 @@ public final class Proto {
     public static final char US = '\u001F'; // 항목 안의 값 구분
 
     // ---- 접속과 채팅 ----
-    public static final String HELLO = "HELLO";     // C→S 닉네임
-    public static final String WELCOME = "WELCOME"; // S→C 내ID, 닉네임
+    public static final String HELLO = "HELLO";     // C→S 닉네임, 캐릭터
+    public static final String WELCOME = "WELCOME"; // S→C 내ID, 닉네임, 캐릭터
     public static final String ERROR = "ERROR";     // S→C 코드, 안내문구
-    public static final String USERS = "USERS";     // S→C 접속자 목록 (ID,닉네임,있는곳)
+    public static final String USERS = "USERS";     // S→C 접속자 목록 (ID,닉네임,있는곳,캐릭터)
     public static final String SYS = "SYS";         // S→C 안내문구 (같은 곳에 있는 사람에게만)
     public static final String CHAT = "CHAT";       // C→S 내용 / S→C 보낸ID, 닉네임, 내용
     public static final String WHISPER = "WHISPER"; // C→S 받는닉네임, 내용 / S→C 보낸ID, 보낸닉네임, 받는닉네임, 내용
-    public static final String EMOJI = "EMOJI";     // C→S 코드 / S→C 보낸ID, 코드
+    public static final String AVATAR = "AVATAR";   // C→S 캐릭터 (바꾸면 서버가 모두에게 USERS를 다시 보낸다)
+
+    /** 고를 수 있는 캐릭터 수 (0 ~ AVATARS-1). 클라이언트의 ui/characters.dart 목록과 개수가 같아야 한다. */
+    public static final int AVATARS = 24;
 
     // ---- 대기실과 방 ----
     public static final String LOBBY = "LOBBY";     // S→C 방목록 (방번호,현재인원,최대인원,상태,잠김,제목)

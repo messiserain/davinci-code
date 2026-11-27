@@ -36,7 +36,7 @@ public final class Bots {
         try (Socket s = new Socket("127.0.0.1", port)) {
             DataOutputStream out = new DataOutputStream(s.getOutputStream());
             DataInputStream in = new DataInputStream(new BufferedInputStream(s.getInputStream()));
-            send(out, Proto.HELLO, name);
+            send(out, Proto.HELLO, name, rnd.nextInt(Proto.AVATARS)); // 캐릭터는 아무거나
             int myId = -1;
             boolean inRoom = false, entering = false;
             long readyAt = 0;

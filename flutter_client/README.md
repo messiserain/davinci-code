@@ -16,7 +16,9 @@ flutter test                                    # 메시지 형식·자리 배�
 | `lib/net/` | 서버 연결. `java_utf.dart`가 자바 `writeUTF`/`readUTF`와 같은 바이트를 만들고 읽어요 |
 | `lib/protocol/` | 명령어 이름, 메시지 나누기(`proto.dart`), `STATE`·`ROOM`·`LOBBY` 읽기(`models.dart`) |
 | `lib/ui/table/table_view.dart` | 게임판. 2·3·4인 자리 배치(`sidesFor`, `buildSeats`), 타일 줄, 가운데 더미와 숫자 버튼 |
-| `lib/ui/side_panel.dart` | 오른쪽 패널: 방 정보, 채팅/추리 기록, 이모티콘, 남은 시간, 나가기 |
+| `lib/ui/side_panel.dart` | 오른쪽 패널: 방 정보(대기실에서는 내 프로필), 채팅/추리 기록, 남은 시간, 나가기 |
+| `lib/ui/characters.dart`, `portrait.dart` | 캐릭터 24명의 목록과 얼굴 그림 (이미지 파일 없이 코드로 그림). 번호는 서버 `Proto.AVATARS`와 개수를 맞춰요 |
+| `lib/ui/profile.dart` | 게임판 귀퉁이의 프로필 카드, 액자 속 얼굴, 캐릭터 선택 창 |
 | `lib/demo/demo_data.dart` | 미리보기 예시 데이터 (실제 프로토콜 메시지 그대로) |
 
 폴더 경로에 한글이 있으면 `flutter analyze`와 `flutter build windows --release`가 실패해요(Flutter 도구 문제). `flutter run`은 괜찮아요.

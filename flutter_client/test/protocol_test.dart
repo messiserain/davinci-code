@@ -2,6 +2,7 @@ import 'package:davinci_client/app_state.dart';
 import 'package:davinci_client/net/java_utf.dart';
 import 'package:davinci_client/protocol/models.dart';
 import 'package:davinci_client/protocol/proto.dart';
+import 'package:davinci_client/ui/characters.dart';
 import 'package:davinci_client/ui/table/table_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -101,8 +102,8 @@ void main() {
       final link = FakeLink();
       final app = AppState((h, p, onLine, onClosed) async => link);
       await app.connect('127.0.0.1', 30000, '재윤');
-      expect(link.sent.single, 'HELLO\t재윤');
-      app.onLine('WELCOME\t1\t재윤');
+      expect(link.sent.single, 'HELLO\t재윤\t0'); // 닉네임, 캐릭터
+      app.onLine('WELCOME\t1\t재윤\t0');
       expect(app.screen, Screen.lobby);
       app.onLine(
         encode(Cmd.room, [
@@ -149,6 +150,30 @@ void main() {
       expect(app.log.last, contains('틀림'));
       expect(app.colorIndexOf(1), -1); // 내 말은 초록
       expect(app.colorIndexOf(2), 0); // 첫 상대는 주황
+    });
+    test('캐릭터: 접속 전에 고르면 HELLO에, 접속 뒤에 바꾸면 AVATAR로', () async {
+      final link = FakeLink();
+      final app = AppState((h, p, onLine, onClosed) async => link);
+      app.changeAvatar(5); // 접속 전: 보내지 않고 고르기만
+      expect(link.sent, isEmpty);
+      await app.connect('127.0.0.1', 30000, '재윤');
+      expect(link.sent.last, 'HELLO\t재윤\t5');
+      app.onLine('WELCOME\t1\t재윤\t5');
+      app.changeAvatar(12);
+      expect(link.sent.last, 'AVATAR\t12');
+      app.changeAvatar(avatarCount); // 없는 번호는 무시
+      expect(link.sent.last, 'AVATAR\t12');
+      app.onLine(encode(Cmd.users, [lst([rec([1, '재윤', 0, 12]), rec([2, '제윤', 3, 20])])]));
+      expect(app.users.last.avatar, 20);
+      expect(app.avatarOf(2), 20);
+      app.onLine(encode(Cmd.users, [lst([rec([1, '재윤', 0, 12])])])); // 제윤이 나가도
+      expect(app.avatarOf(2), 20); // 결과 창에 쓸 수 있게 기억
+    });
+    test('캐릭터 목록 개수 = 프로토콜의 캐릭터 수', () {
+      expect(characters.length, avatarCount);
+      for (var i = 0; i < characters.length; i++) {
+        expect(characters[i].id, i);
+      }
     });
     test('"/w 이름 내용"은 귓속말로', () async {
       final link = FakeLink();

@@ -49,6 +49,7 @@ java -cp bin <메인 클래스의 전체 이름>
 - 소켓은 `net/net_link.dart` 한곳에서만 다룬다. 서버의 `writeUTF`/`readUTF`와 같은 바이트(길이 2바이트 + 자바식 UTF-8)는 `net/java_utf.dart`가 만든다. `utf8.encode`를 그대로 쓰면 이모지에서 서버가 오류를 낸다.
 - 스레드 대신 이벤트 루프로 받는다 (`socket.listen`). 화면을 막는 대기(sleep, 동기 I/O)를 넣지 않는다.
 - 2·3·4인 자리 배치는 `ui/table/table_view.dart`의 `sidesFor`/`buildSeats`에 있다. 나는 항상 아래, 나머지는 차례 순서대로 반시계(오른쪽 → 위 → 왼쪽).
+- 캐릭터(프로필 얼굴)는 `ui/characters.dart` 목록과 `ui/portrait.dart` 그림(이미지 파일 없이 코드로 그림)이다. 번호는 프로토콜 값이라 순서를 바꾸지 않고, 개수는 서버 `Proto.AVATARS`·클라이언트 `avatarCount`와 같게 둔다.
 - `lib/main_demo.dart`는 서버 없이 예시 데이터로 화면을 보는 미리보기다. 예시 데이터도 실제 프로토콜 메시지로 만든다.
 - 고친 뒤에는 `flutter test`(메시지·자리 배치·화면 넘침)를 돌린다. 레포 경로에 한글이 있으면 `flutter analyze`와 릴리스 빌드가 실패하므로 영어 경로에서 돌린다.
 
