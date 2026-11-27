@@ -20,6 +20,7 @@ import davinci.common.Proto;
  *
  * 2주차: 닉네임 등록(HELLO), 채팅(CHAT), 접속자 목록(USERS), 입장·퇴장 알림(SYS).
  * 3주차: 귓속말(WHISPER), 도배 방지, 명령어를 표(handlers)로 등록해서 게임 명령어를 따로 붙일 수 있게 함.
+ * 4주차: 채팅과 안내는 같은 곳(로비 또는 같은 방)에 있는 사람에게만 보낸다. 귓속말은 어디에 있든 전달.
  */
 final class Hub {
     private static final int NAME_MAX = 10;
@@ -34,6 +35,7 @@ final class Hub {
     private final Map<Integer, User> users = new LinkedHashMap<>(); // 들어온 순서를 지킨다
     private final Map<String, Handler> handlers = new HashMap<>();
     private final List<Consumer<User>> leaveListeners = new ArrayList<>();
+    private final List<Consumer<User>> enterListeners = new ArrayList<>();
     private int nextId = 1;
     private int floodCount = 5;    // floodMs 안에 이만큼 보냈으면
     private long floodMs = 3000;   // 다음 채팅은 거절한다 (GameServer.setFloodLimit으로 바꿀 수 있음)
@@ -45,7 +47,7 @@ final class Hub {
         on(Proto.WHISPER, (u, m) -> whisper(u, m.s(0), m.s(1)));
         on(Proto.HELLO, (u, m) -> u.send(error("ALREADY", "이미 접속해 있어요.")));
         // 게임 담당 명령어 (방·준비·타일 등)는 GameHandlers에서 등록한다
-        GameHandlers.register(this);
+        new GameHandlers(this, server).register();
     }
 
     /** 명령어 처리 방법을 등록한다. 같은 명령어를 두 번 등록하면 실수이므로 바로 알린다. */
@@ -61,6 +63,11 @@ final class Hub {
     /** 누군가 나갔을 때 알려 달라고 등록한다 (게임 쪽에서 자리 정리용). */
     void onLeave(Consumer<User> l) {
         leaveListeners.add(l);
+    }
+
+    /** 누군가 닉네임을 등록했을 때 알려 달라고 등록한다 (게임 쪽에서 방 목록을 보내는 용도). */
+    void onEnter(Consumer<User> l) {
+        enterListeners.add(l);
     }
 
     void onConnect(Connection c) {
@@ -95,8 +102,9 @@ final class Hub {
         User u = new User(nextId++, name, c);
         c.user = u;
         users.put(u.id, u);
-        u.send(encode(Proto.WELCOME, u.id, u.name));        // WriteOne
-        broadcast(encode(Proto.SYS, name + "님이 들어왔어요.")); // WriteAll
+        u.send(encode(Proto.WELCOME, u.id, u.name));          // WriteOne
+        for (Consumer<User> l : enterListeners) l.accept(u);   // 방 목록(LOBBY)
+        sendTo(audience(u), encode(Proto.SYS, name + "님이 들어왔어요.")); // 로비에 있는 사람들
         broadcastUsers();
         server.log("입장: " + name + " (ID " + u.id + ", 현재 " + users.size() + "명)");
     }
@@ -104,7 +112,7 @@ final class Hub {
     private void chat(User u, String raw) {
         String text = Proto.clean(raw, CHAT_MAX); // 채팅 속 탭·줄바꿈이 구분자로 쓰이지 않게 공백으로 바꾼다
         if (text.isEmpty() || flooded(u)) return;
-        broadcast(encode(Proto.CHAT, u.id, u.name, text));
+        sendTo(audience(u), encode(Proto.CHAT, u.id, u.name, text)); // 로비면 로비에, 방이면 그 방에만
     }
 
     /** 귓속말: 받는 사람과 보낸 사람 둘에게만 보낸다 (WriteOne을 두 번). 나머지는 보낸 사실도 모른다. */
@@ -149,9 +157,9 @@ final class Hub {
             return;
         }
         c.user = null;
+        for (Consumer<User> l : leaveListeners) l.accept(u); // 방에 있었으면 방에서 빼고(게임 중이면 기권) 로비로
         users.remove(u.id);
-        for (Consumer<User> l : leaveListeners) l.accept(u);
-        broadcast(encode(Proto.SYS, u.name + "님이 나갔어요."));
+        sendTo(audience(u), encode(Proto.SYS, u.name + "님이 나갔어요."));
         broadcastUsers();
         server.log("퇴장: " + u.name + " (현재 " + users.size() + "명)");
     }
@@ -166,10 +174,23 @@ final class Hub {
         return Collections.unmodifiableCollection(users.values());
     }
 
-    private void broadcastUsers() {
+    /** 접속자 목록을 모두에게 보낸다. 있는곳: 0이면 로비, 아니면 방 번호. 방을 드나들 때도 부른다. */
+    void broadcastUsers() {
         List<String> recs = new ArrayList<>();
-        for (User u : users.values()) recs.add(Proto.record(u.id, u.name));
+        for (User u : users.values()) recs.add(Proto.record(u.id, u.name, u.room == null ? 0 : u.room.id));
         broadcast(encode(Proto.USERS, Proto.list(recs)));
+    }
+
+    /** u와 같은 곳에 있는 사람들: 방에 있으면 그 방 사람들, 아니면 로비에 있는 사람들. */
+    List<User> audience(User u) {
+        if (u.room != null) return new ArrayList<>(u.room.members);
+        List<User> lobby = new ArrayList<>();
+        for (User o : users.values()) if (o.room == null) lobby.add(o);
+        return lobby;
+    }
+
+    void sendTo(Collection<User> to, String line) {
+        for (User o : to) o.send(line);
     }
 
     /** 닉네임을 등록한 모든 사람에게 보낸다 (수업 코드의 WriteAll). */

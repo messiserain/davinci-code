@@ -288,7 +288,50 @@ public final class GameState {
         return events;
     }
 
+    /**
+     * 시간 초과. 차례인 사람 대신 단계마다 정해진 대로 진행한다 (PROTOCOL.md 3-4 {@code TIMEOUT}).
+     * DRAW → 남은 더미에서 무작위 색으로 뽑기, GUESS → 오답처럼 뽑은 타일을 공개해서 넣고 차례 넘김
+     * (뽑은 타일이 없으면 맨 왼쪽 숨은 타일 공개), CONTINUE → 멈추기, REVEAL_SELF → 맨 왼쪽 숨은 타일 공개.
+     */
+    public List<GameEvent> timeout(int playerId) throws GameException {
+        checkTurn(playerId);
+        Player me = players.get(turn);
+        switch (phase) {
+            case DRAW: {
+                Tile.Color color;
+                if (blackPile.isEmpty()) color = Tile.Color.WHITE;
+                else if (whitePile.isEmpty()) color = Tile.Color.BLACK;
+                else color = random.nextBoolean() ? Tile.Color.BLACK : Tile.Color.WHITE;
+                return draw(playerId, color);
+            }
+            case GUESS: {
+                if (drawn == null) {
+                    phase = Phase.REVEAL_SELF; // 더미가 비어 뽑은 타일이 없으면 오답과 같이 내 타일을 공개한다
+                    return reveal(playerId, firstHidden(me));
+                }
+                List<GameEvent> events = new ArrayList<>();
+                int at = insertDrawn(me, true);
+                events.add(new GameEvent.Placed(playerId, at, true));
+                nextTurn(events);
+                return events;
+            }
+            case CONTINUE:
+                return stop(playerId);
+            case REVEAL_SELF:
+                return reveal(playerId, firstHidden(me));
+            default:
+                throw badMove("시간 초과로 처리할 단계가 아니에요.");
+        }
+    }
+
     // ---- 내부 ----
+
+    private static int firstHidden(Player p) {
+        for (int i = 0; i < p.hand.size(); i++) {
+            if (!p.hand.get(i).isRevealed()) return i;
+        }
+        return -1;
+    }
 
     private void checkTurn(int playerId) throws GameException {
         if (phase == Phase.OVER) throw badMove("게임이 끝났어요.");

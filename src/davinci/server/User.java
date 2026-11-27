@@ -9,6 +9,8 @@ final class User {
     final Connection conn;
     /** 최근에 보낸 채팅·귓속말 시각 (도배 방지용). 게임 로직 스레드에서만 쓴다 */
     final ArrayDeque<Long> recent = new ArrayDeque<>();
+    /** 들어가 있는 방. 로비에 있으면 null. 게임 로직 스레드에서만 쓴다 */
+    Room room;
 
     User(int id, String name, Connection conn) {
         this.id = id;

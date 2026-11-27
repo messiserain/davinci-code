@@ -38,6 +38,8 @@ public final class GameStateTest {
         run("3인: 탈락자는 차례에서 빠지고 순위는 늦게 탈락한 순", GameStateTest::threePlayerRanks);
         run("기권: 자기 차례면 다음 사람으로", GameStateTest::forfeitOnTurn);
         run("기권: 2인이면 바로 게임 끝", GameStateTest::forfeitEndsGame);
+        run("시간 초과: 뽑기 → 무작위 색, 추리 → 오답처럼 넣음, 계속 → 멈춤", GameStateTest::timeouts);
+        run("시간 초과: 더미가 비면 맨 왼쪽 숨은 타일 공개", GameStateTest::timeoutEmptyPiles);
         run("무작위 게임 1000판이 규칙을 어기지 않고 끝남", GameStateTest::randomGames);
 
         System.out.println();
@@ -167,6 +169,38 @@ public final class GameStateTest {
         expect(GameException.BAD_MOVE, () -> g.guess(A, B, 0, -1));
         g.guess(A, B, 2, 5);
         expect(GameException.BAD_MOVE, () -> g.guess(A, B, 2, 5)); // 이미 공개
+    }
+
+    private static void timeouts() throws GameException {
+        GameState g = twoPlayer();
+        expect(GameException.NOT_YOUR_TURN, () -> g.timeout(B));
+        List<GameEvent> ev = g.timeout(A);
+        check("뽑기 대신: 알림 없음", ev, List.of());
+        check("뽑은 뒤 추리 단계", g.phase(), Phase.GUESS);
+        check("뽑은 타일이 생김", g.stateFor(A).drawn().isEmpty(), false);
+
+        ev = g.timeout(A);
+        check("추리 대신: 공개해서 넣고 차례 넘김", ev.get(ev.size() - 1), new GameEvent.Turn(B));
+        check("넣은 타일은 공개", ev.get(0) instanceof GameEvent.Placed && ((GameEvent.Placed) ev.get(0)).revealed(), true);
+        check("A 줄 5개", g.stateFor(B).seats().get(0).tiles().split("-").length, 5);
+
+        g.timeout(B);        // 남은 더미에서 뽑음 (A가 무엇을 뽑았든 하나는 남아 있다)
+        g.guess(B, A, 0, 0); // A의 B0 맞힘 → CONTINUE
+        check("계속 단계", g.phase(), Phase.CONTINUE);
+        ev = g.timeout(B);
+        check("계속 대신 멈춤: 숨겨서 넣음", ((GameEvent.Placed) ev.get(0)).revealed(), false);
+        check("다시 A 차례", g.currentPlayerId(), A);
+    }
+
+    private static void timeoutEmptyPiles() throws GameException {
+        GameState g = new GameState(List.of(A, B),
+                List.of(tiles("B0 W3"), tiles("W1 B2")), List.of(), List.of(), new Random(0));
+        List<GameEvent> ev = g.timeout(A);
+        check("차례 넘김", ev, List.of(new GameEvent.Turn(B)));
+        check("맨 왼쪽 숨은 타일 공개", g.stateFor(B).seats().get(0).tiles(), "B0*-W?");
+        g.guess(B, A, 1, 9); // 틀림 → REVEAL_SELF
+        ev = g.timeout(B);
+        check("REVEAL_SELF 대신 맨 왼쪽 공개", g.stateFor(A).seats().get(1).tiles(), "W1*-B?");
     }
 
     private static void emptyPiles() throws GameException {
