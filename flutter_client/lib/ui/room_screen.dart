@@ -16,17 +16,14 @@ class RoomScreen extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Stack(
-              children: [
-                Positioned.fill(child: TableView(app: app)),
-                if (app.result != null) Positioned.fill(child: _Result(app: app)),
-              ],
-            ),
+          child: Stack(
+            children: [
+              Positioned.fill(child: TableView(app: app)),
+              if (app.result != null) Positioned.fill(child: _Result(app: app)),
+            ],
           ),
         ),
-        SizedBox(width: 320, child: SidePanel(app: app)),
+        SizedBox(width: 300, child: SidePanel(app: app)),
       ],
     );
   }
@@ -41,42 +38,51 @@ class _Result extends StatelessWidget {
     final ranks = app.result!;
     final iWon = ranks.isNotEmpty && ranks.first.id == app.myId;
     return Container(
-      decoration: BoxDecoration(color: Colors.black45, borderRadius: BorderRadius.circular(18)),
+      color: const Color(0x55000000),
       alignment: Alignment.center,
-      child: Container(
-        width: 340,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(color: Palette.panel, borderRadius: BorderRadius.circular(18)),
+      child: RetroWindow(
+        title: '게임 결과',
+        width: 300,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(iWon ? Icons.emoji_events_rounded : Icons.flag_rounded, size: 46, color: Palette.revealed),
-            const SizedBox(height: 6),
-            Text(iWon ? '이겼어요!' : '게임 끝', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 14),
-            for (final r in ranks)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
+            Text(
+              iWon ? '축하합니다! 승리했습니다!' : '게임이 끝났습니다.',
+              style: txt(14, bold: true, color: iWon ? Palette.revealed : Palette.navy),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: insetBox(),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Column(
+                children: [
+                  for (final r in ranks)
                     SizedBox(
-                      width: 44,
-                      child: Text(
-                        '${r.rank}등',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: r.rank == 1 ? Palette.revealed : Palette.inkSoft,
-                        ),
+                      height: 50,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 40,
+                            child: Text(
+                              '${r.rank}등',
+                              style: txt(14, bold: true, color: r.rank == 1 ? Palette.revealed : Palette.inkSoft),
+                            ),
+                          ),
+                          Avatar(
+                            index: app.seatOrderOf(r.id).clamp(0, 3),
+                            color: Palette.seats[app.seatOrderOf(r.id).clamp(0, 3)],
+                            size: 36,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(r.id == app.myId ? '${r.name} (나)' : r.name, style: txt(13, bold: true)),
+                        ],
                       ),
                     ),
-                    Avatar(color: Palette.seats[app.seatOrderOf(r.id).clamp(0, 3)], size: 26),
-                    const SizedBox(width: 8),
-                    Text(r.id == app.myId ? '${r.name} (나)' : r.name, style: const TextStyle(fontSize: 16)),
-                  ],
-                ),
+                ],
               ),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: app.closeResult, child: const Text('확인 (대기실로)')),
+            ),
+            const SizedBox(height: 12),
+            RetroButton('확인 (대기실로)', primary: true, width: 140, height: 28, onPressed: app.closeResult),
           ],
         ),
       ),

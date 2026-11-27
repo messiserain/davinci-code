@@ -30,15 +30,16 @@ void main(List<String> args) {
       app: app,
       name: '재윤',
       top: Container(
-        color: Palette.ink,
+        color: Palette.navy,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         child: Row(
           children: [
-            const Text('미리보기 (서버 없이 예시 데이터)', style: TextStyle(color: Colors.white70, fontSize: 12)),
+            Text('미리보기 (서버 없이 예시 데이터)', style: txt(12, bold: true, color: Colors.white)),
             const SizedBox(width: 12),
             Expanded(
               child: Wrap(
-                spacing: 6,
+                spacing: 4,
+                runSpacing: 2,
                 children: [
                   _SceneButton('접속 화면', () => app.resetLocal()),
                   for (final s in scenes.keys) _SceneButton(s, () => show(s)),
@@ -58,9 +59,5 @@ class _SceneButton extends StatelessWidget {
   const _SceneButton(this.label, this.onTap);
 
   @override
-  Widget build(BuildContext context) => TextButton(
-    style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
-    onPressed: onTap,
-    child: Text(label),
-  );
+  Widget build(BuildContext context) => RetroButton(label, height: 22, fontSize: 11, onPressed: onTap);
 }
