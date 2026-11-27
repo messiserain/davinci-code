@@ -6,10 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **다빈치 코드 온라인**: 보드게임 "다빈치 코드"를 2~4명이 네트워크로 함께 하는 온라인 대전 게임이다. 네트워크프로그래밍 수업의 팀 프로젝트이며, 팀 이름은 stim이고 팀원은 고제윤, 임재윤이다.
 
-- **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 외부 라이브러리나 프레임워크를 추가하지 말고 JDK 표준 라이브러리만 쓴다.
+- **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 서버는 JDK 표준 라이브러리만, 클라이언트는 Flutter SDK만 쓰고 pub 패키지를 추가하지 않는다.
 - 일정: 11월 말까지 1순위인 2인 대전을 완성하고, 12월에 2·3순위 기능을 붙인 뒤 시연 영상을 찍는다.
 
-현재 접속·닉네임·채팅·귓속말 코드가 있고(`Hub`, `Connection`, `NetClient`, `MainFrame`, `ChatPanel`), 게임 진행은 아직 없다. 게임 명령어는 `davinci.server.GameHandlers`에 등록한다. 시험 코드는 `test/`에 있고 `main`으로 돌린다(`davinci.ChatTest`).
+서버(`src/`)는 접속·채팅(`Hub`)과 방·게임 진행(`GameHandlers`, 규칙 판정은 `GameState`)이 있고, 클라이언트는 Flutter(`flutter_client/`)다. 시험 코드는 `test/`(`main`으로 실행)와 `flutter_client/test/`, `flutter_client/integration_test/`에 있다.
 
 ## Java 버전
 
@@ -38,20 +38,19 @@ java -cp bin <메인 클래스의 전체 이름>
 |---|---|---|
 | `davinci.common` | 서버와 클라이언트가 함께 쓰는 것: 타일 모델(색·숫자), 정렬 규칙, 프로토콜 메시지 종류와 형식 | 다른 패키지에 의존하지 않는다 |
 | `davinci.server` | 서버 메인, 접속 관리(클라이언트마다 스레드), 방과 대기실, 게임 상태와 규칙 판정 | `common`만 쓴다 |
-| `davinci.client` | 클라이언트 메인, 서버 연결과 메시지 송수신 | `common`만 쓴다 |
-| `davinci.client.ui` | Swing 화면: 접속, 대기실, 게임판, 결과 화면 | `client`, `common`을 쓴다 |
+| `flutter_client/` | Flutter 클라이언트 (Dart). `net/` 소켓, `protocol/` 메시지, `ui/` 화면, `app_state.dart` 상태 | 서버 코드를 쓰지 않는다 (메시지 형식만 맞춘다) |
 
-- 서버는 Swing을 쓰지 않는다. `server`가 `client`를 참조하거나 그 반대가 되면 안 된다.
-- 프로토콜 메시지는 `common` 한곳에 정의해서 서버와 클라이언트가 같은 정의를 쓴다. 메시지 형식을 바꿀 때는 양쪽을 함께 고친다.
+- 프로토콜 메시지는 서버의 `davinci.common.Proto`와 클라이언트의 `flutter_client/lib/protocol/proto.dart` 두 곳에 같은 이름으로 정의한다. 메시지 형식을 바꿀 때는 양쪽과 docs/PROTOCOL.md를 함께 고친다.
 - 게임 규칙 판정(정렬, 추리 판정, 탈락)은 서버의 게임 상태 클래스에 두고, 소켓 코드와 섞지 않는다.
 
-## Swing (클라이언트 UI)
+## Flutter (클라이언트)
 
-- 클라이언트 화면은 Swing으로 만든다. JavaFX나 외부 UI 라이브러리는 쓰지 않는다.
-- Swing 컴포넌트는 이벤트 디스패치 스레드(EDT)에서만 만들고 고친다. 프로그램 시작은 `SwingUtilities.invokeLater`로 한다.
-- 소켓에서 메시지를 읽는 일은 따로 만든 수신 스레드에서 하고, 받은 내용을 화면에 반영할 때는 `SwingUtilities.invokeLater`로 넘긴다. EDT에서 소켓을 읽거나 기다리면 화면이 멈춘다.
-- 버튼을 눌러 메시지를 보내는 것처럼 오래 걸릴 수 있는 작업도 EDT를 막지 않게 한다.
-- 화면 전환(접속 → 대기실 → 게임 → 결과)은 하나의 창 안에서 `CardLayout`으로 바꾸는 방식을 기본으로 한다.
+- 화면은 `AppState`(ChangeNotifier)를 그리기만 한다. 받은 메시지 처리와 보내기 함수는 `app_state.dart`에 모은다. 판정은 서버가 한다.
+- 소켓은 `net/net_link.dart` 한곳에서만 다룬다. 서버의 `writeUTF`/`readUTF`와 같은 바이트(길이 2바이트 + 자바식 UTF-8)는 `net/java_utf.dart`가 만든다. `utf8.encode`를 그대로 쓰면 이모지에서 서버가 오류를 낸다.
+- 스레드 대신 이벤트 루프로 받는다 (`socket.listen`). 화면을 막는 대기(sleep, 동기 I/O)를 넣지 않는다.
+- 2·3·4인 자리 배치는 `ui/table/table_view.dart`의 `sidesFor`/`buildSeats`에 있다. 나는 항상 아래, 나머지는 차례 순서대로 반시계(오른쪽 → 위 → 왼쪽).
+- `lib/main_demo.dart`는 서버 없이 예시 데이터로 화면을 보는 미리보기다. 예시 데이터도 실제 프로토콜 메시지로 만든다.
+- 고친 뒤에는 `flutter test`(메시지·자리 배치·화면 넘침)를 돌린다. 레포 경로에 한글이 있으면 `flutter analyze`와 릴리스 빌드가 실패하므로 영어 경로에서 돌린다.
 
 ## 브랜치와 커밋 규칙
 

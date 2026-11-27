@@ -7,9 +7,9 @@
 | --- | --- |
 | 형태 | 네트워크프로그래밍 2인 팀 프로젝트 |
 | 팀 | stim (고제윤, 임재윤) |
-| 사용 기술 | Java 21 (소켓, 스레드, Swing) |
-| 오픈소스 | 쓰지 않아요. 서버와 클라이언트 코드를 모두 직접 작성하고, JDK 표준 라이브러리만 써요 |
-| 진행 상황 | 접속·닉네임·채팅·귓속말 완성, 게임 진행 개발 중 |
+| 사용 기술 | 서버: Java 21 (소켓, 스레드) · 클라이언트: Flutter (Dart, Windows 앱) |
+| 오픈소스 | 쓰지 않아요. 서버는 JDK 표준 라이브러리만, 클라이언트는 Flutter SDK만 쓰고 외부 패키지는 넣지 않아요 |
+| 진행 상황 | 상 기능 전부, 중 기능 중 조커를 뺀 나머지 완성 (방 여러 개, 2·3·4인, 채팅·이모티콘, 제한시간, 추리 기록, 기권) |
 
 ## 게임 규칙
 
@@ -67,54 +67,87 @@
 
 ## 빌드와 실행
 
-JDK 21 이상만 있으면 돼요. 외부 라이브러리와 빌드 도구(Maven, Gradle)는 쓰지 않아요.
-소스는 `src/`, 컴파일 결과는 `bin/`에 생기고, `bin/`은 Git에 올리지 않아요.
+| 부분 | 필요한 것 | 위치 |
+| --- | --- | --- |
+| 서버 | JDK 21 이상 (Eclipse) | `src/`, 시험 코드 `test/` |
+| 클라이언트 | Flutter SDK (Windows 앱을 만들려면 Visual Studio의 "C++를 사용한 데스크톱 개발") | `flutter_client/` |
 
-```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src -name "*.java")
-java -cp bin <메인 클래스의 전체 이름>
-```
+### 1) 서버 (Eclipse)
 
-서버를 먼저 띄운 뒤 클라이언트를 여러 개(최대 4개) 실행해서 시험해요. 레포 최상위 폴더에서 실행해요.
+Eclipse에서 이 폴더를 기존 프로젝트로 가져와요(`.project`, `.classpath` 포함). 인코딩은 UTF-8, Java Compiler 준수 수준은 21로 맞춰요.
+`davinci.server.GameServer`를 실행하면 포트 30000에서 기다려요 (Run Configurations의 Arguments에 다른 포트를 줄 수 있어요).
 
-```bash
-java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer        # 서버 (기본 포트 30000, 다른 포트는 뒤에 숫자로)
-java -cp bin davinci.client.ui.ClientMain                             # 클라이언트 (접속 창에서 주소·포트·닉네임 입력)
-```
-
-시험 코드는 `test/`에 있어요. 테스트 프레임워크 없이 `main`으로 돌려요.
+명령줄에서는 (레포 최상위 폴더에서):
 
 ```bash
 javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
-java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                 # 화면 없이 소켓으로 채팅 기능 검사
-java -cp bin davinci.client.ui.Shots shots                            # 창 3개로 채팅한 뒤 화면을 shots/에 저장
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer          # 서버 (기본 포트 30000)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.Bots 30000 3               # 혼자 시험할 때: 봇 3명이 대기 중인 방에 들어와 함께 둬요
 ```
 
-게임 규칙 시험은 `test/`에 있고, 테스트 프레임워크 없이 main으로 돌려요. 실패가 있으면 종료 코드가 1이에요.
+### 2) 클라이언트 (Flutter)
 
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
-java -cp bin davinci.server.GameStateTest
+cd flutter_client
+flutter run -d windows                          # 접속 창에서 서버 주소·포트·닉네임 입력
+flutter run -d windows -t lib/main_demo.dart    # 미리보기: 서버 없이 2·3·4인 화면을 예시 데이터로 보기
 ```
 
-Eclipse에서는 이 폴더를 기존 프로젝트로 가져오면 돼요(`.project`, `.classpath` 포함). 인코딩은 UTF-8, Java Compiler 준수 수준은 21로 맞춰요.
+창을 여러 개 띄워 시험할 때는 만든 실행 파일에 인자를 줘요: `davinci_client.exe --name 재윤 --auto` (바로 접속).
+
+> **경로에 한글이 있으면 안 되는 경우가 있어요.** `flutter run`(디버그)은 되지만, `flutter build windows --release`와 `flutter analyze`는
+> 폴더 경로에 한글이 있으면 실패해요 (Flutter 도구의 문제). 이 레포를 `C:\dev\davinci-code`처럼 영어로만 된 경로에 두면 안전해요.
+
+### 3) 시험
+
+```bash
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest      # 규칙 엔진 (18개)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                  # 접속·채팅·귓속말·도배 방지 (28개)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.GameServerTest            # 방·2·3·4인 게임·정보 은닉·제한시간·기권 (48개)
+cd flutter_client && flutter test                                      # 메시지 형식·자리 배치·화면 넘침 (32개)
+# 실제 서버에 붙어 화면을 눌러 끝까지 한 판 (서버와 봇을 먼저 띄운 뒤):
+flutter test integration_test/game_test.dart -d windows --dart-define=PORT=30000 --dart-define=PLAYERS=3
+```
 
 ## 구조
 
 ```
 src/davinci/
-├─ common/     서버와 클라이언트가 함께 쓰는 것: 타일 모델, 정렬 규칙, 프로토콜 메시지
-├─ server/     서버 메인, 접속 관리(클라이언트마다 스레드), 방·대기실, 게임 상태와 규칙 판정
-└─ client/     클라이언트 메인, 서버 연결과 메시지 송수신
-   └─ ui/      Swing 화면: 접속, 대기실, 게임판, 결과
-test/davinci/  시험 코드 (ChatTest, Shots)
+├─ common/     서버가 쓰는 공통 정의: 타일(Tile), 게임 단계(Phase), 프로토콜(Proto, Msg)
+└─ server/     GameServer(접속), Connection(읽기·쓰기 스레드), Hub(접속·채팅), GameHandlers(방·게임 진행),
+               Room(방), GameState(규칙 판정), GameEvent(판정 결과)
+test/davinci/  ChatTest, GameServerTest, Bots(혼자 시험할 때 쓰는 봇), server/GameStateTest, server/ConsolePlay
+flutter_client/lib/
+├─ main.dart, main_demo.dart   실행 시작점 (실제 게임 / 서버 없는 미리보기)
+├─ app_state.dart              받은 메시지로 상태를 바꾸고, 버튼이 부르는 보내기 함수를 모은 곳
+├─ net/                        서버 연결: 소켓, writeUTF/readUTF와 같은 바이트 형식(java_utf.dart)
+├─ protocol/                   명령어 이름·메시지 나누기(proto.dart), STATE·ROOM 등 읽기(models.dart)
+├─ ui/                         화면: 접속, 대기실, 방(게임판 table/ + 오른쪽 패널 side_panel.dart)
+└─ demo/                       미리보기 예시 데이터 (실제 프로토콜 메시지 그대로)
 ```
 
 - **서버가 판정해요.** 타일 섞기·분배·정렬, 추리 판정, 탈락과 승패는 모두 서버가 정하고, 클라이언트는 입력을 보내고 화면을 그리기만 해요.
-- **정보를 숨겨요.** 상대의 숨은 타일은 색만 보내고 숫자는 보내지 않아요.
+- **정보를 숨겨요.** 상대의 숨은 타일은 색만 보내고 숫자는 보내지 않아요 (GameServerTest가 자동 대전 내내 확인).
 - **방마다 게임이 따로 돌아요.** 게임 상태는 방 단위로 둬요.
-- 클라이언트는 소켓을 따로 만든 수신 스레드에서 읽고, 화면은 Swing 이벤트 스레드에서만 바꿔요.
-- 서버와 클라이언트는 `writeUTF`/`readUTF`로 `명령어⇥값1⇥값2…` 형식(값은 탭으로 구분)의 메시지를 하나씩 주고받아요 (예: `HELLO⇥홍길동`, `GUESS⇥5⇥1⇥2`).
+- 서버는 접속마다 읽기·쓰기 스레드를 두고, 모든 처리는 게임 로직 스레드 하나에서 순서대로 해요 (턴 제한시간 타이머도 같은 스레드).
+- Flutter 클라이언트는 스레드 대신 이벤트 루프로 소켓을 읽어요 (`socket.listen`). 화면이 멈추지 않아요.
+- 서버와 클라이언트는 `writeUTF`/`readUTF` 형식으로 `명령어⇥값1⇥값2…` 메시지를 하나씩 주고받아요 (예: `HELLO⇥홍길동`, `GUESS⇥5⇥1⇥2`).
+  Dart에는 writeUTF가 없어서 `net/java_utf.dart`에서 같은 바이트(길이 2바이트 + 자바식 UTF-8)를 직접 만들어요.
+
+### 게임 화면 (2·3·4인 자리)
+
+참고한 마작 화면처럼 아바타를 네 귀퉁이에 두고, 각 사람의 타일 줄을 자기 아바타가 있는 귀퉁이에서부터 테이블 가장자리를 따라 놓아요.
+
+| 인원 | 나 | 다른 사람 (차례 순서대로) |
+| --- | --- | --- |
+| 2인 | 아래 (아바타 왼쪽 아래) | 위 (아바타 오른쪽 위) → 대각선 |
+| 3인 | 아래 | 오른쪽 (오른쪽 아래), 위 (오른쪽 위) |
+| 4인 | 아래 | 오른쪽, 위, 왼쪽 (왼쪽 위) |
+
+- 타일은 그 사람 기준 작은 수부터, 아바타 쪽에서 시작해요. 그래서 아바타와 타일 줄이 'ㄴ'자로 이어져 누구 줄인지 바로 보여요.
+- 옆자리(왼쪽·오른쪽) 타일은 가로로 눕힌 모양이지만 숫자는 바로 서 있어서 고개를 돌리지 않고 읽어요.
+- 가운데에는 검정·흰색 더미(남은 개수)와 이번에 뽑은 타일, 그 아래 내 줄 바로 위에 숫자 버튼(0~11)과 멈추기 버튼이 있어요.
+- 오른쪽 패널: 방 정보, 채팅/추리 기록, 이모티콘, 남은 시간, 나가기. 채팅 색은 내 말 초록, 다른 사람은 자리 순서대로 주황·보라·하늘(아바타 색과 같아요).
 
 서버와 클라이언트의 역할, 모든 메시지 형식과 예시, 오류 코드, 정보 은닉 확인 목록은 [docs/PROTOCOL.md](docs/PROTOCOL.md)에 있어요.
 
