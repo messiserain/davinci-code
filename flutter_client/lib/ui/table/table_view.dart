@@ -3,12 +3,12 @@
 //  자리 정하기
 //   - 나는 항상 아래. 다른 사람은 차례 순서대로 반시계 방향(오른쪽 → 위 → 왼쪽)에 앉는다.
 //     2인: 아래·위   3인: 아래·오른쪽·위   4인: 아래·오른쪽·위·왼쪽
-//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 둔다. 각 사람의 타일 줄은 자기 캐릭터가 있는 귀퉁이에서 시작해 테이블 가장자리를 따라 놓인다.
+//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 두고, 각 사람의 타일 줄은 테이블 가장자리를 따라 놓는다.
 //     (나는 왼쪽 아래, 오른쪽 사람은 오른쪽 아래, 위 사람은 오른쪽 위, 왼쪽 사람은 왼쪽 위)
-//     그래서 2인은 캐릭터가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 오고, 누가 어느 줄의 주인인지 캐릭터와 줄이 'ㄴ'자로 이어져 보인다.
-//   - 타일은 그 사람 기준으로 작은 수부터: 아래 줄은 왼→오, 위 줄은 오→왼, 왼쪽 줄은 위→아래, 오른쪽 줄은 아래→위.
+//     그래서 2인은 카드가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 온다.
+//   - 읽기 쉽게 모든 줄을 같은 방향으로: 가로 줄은 왼쪽에서 오른쪽, 세로 줄은 위에서 아래로 작은 수부터.
 //   - 옆자리(왼쪽·오른쪽) 타일은 가로로 눕힌 모양이지만 숫자는 바로 서 있어서 고개를 돌리지 않고 읽을 수 있다.
-//  가운데 판: 뒤집어 흩어 놓은 남은 타일(눌러서 뽑기), 이번에 뽑은 타일, 숫자 판(공개된 숫자·내 숫자), 숫자 버튼.
+//  가운데 판: 뒤집어 흩어 놓은 남은 타일(눌러서 뽑기), 이번에 뽑은 타일, 숫자 판(타일 24개를 늘어놓은 판), 숫자 버튼.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -109,19 +109,19 @@ class TableView extends StatelessWidget {
             switch (s.side) {
               case Side.bottom:
                 children.add(
-                  Positioned(left: cw, right: cw, bottom: 8, height: rowBottom, child: _row(s, seatState, 54, false)),
+                  Positioned(left: cw, right: cw, bottom: 8, height: rowBottom, child: _row(s, seatState, 54, top: false)),
                 );
               case Side.top:
                 children.add(
-                  Positioned(left: cw, right: cw, top: 8, height: rowTop, child: _row(s, seatState, 42, true)),
+                  Positioned(left: cw, right: cw, top: 8, height: rowTop, child: _row(s, seatState, 42, top: true)),
                 );
               case Side.left:
                 children.add(
-                  Positioned(left: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, false)),
+                  Positioned(left: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState)),
                 );
               case Side.right:
                 children.add(
-                  Positioned(right: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, true)),
+                  Positioned(right: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState)),
                 );
             }
           }
@@ -134,8 +134,8 @@ class TableView extends StatelessWidget {
 
   // ---------------------------------------------------------------- 타일 줄
 
-  /// 위·아래 줄. reversed면 오른쪽 끝(캐릭터 쪽)부터 작은 수.
-  Widget _row(Seat s, SeatState st, double maxW, bool reversed) {
+  /// 위·아래 줄: 왼쪽부터 작은 수. 위 줄은 테이블 위쪽 가장자리에, 아래 줄은 아래쪽 가장자리에 붙인다.
+  Widget _row(Seat s, SeatState st, double maxW, {required bool top}) {
     return LayoutBuilder(
       builder: (context, c) {
         final n = st.tiles.length;
@@ -144,16 +144,15 @@ class TableView extends StatelessWidget {
         final th = tw * 1.42;
         final tiles = [for (var i = 0; i < n; i++) _tile(s, st, i, tw, th)];
         return Row(
-          mainAxisAlignment: reversed ? MainAxisAlignment.end : MainAxisAlignment.start,
-          crossAxisAlignment: reversed ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          children: _spaced(reversed ? tiles.reversed.toList() : tiles, gap, true),
+          crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+          children: _spaced(tiles, gap, true),
         );
       },
     );
   }
 
-  /// 왼쪽·오른쪽 줄 (타일을 가로로 눕힘). reversed면 아래쪽(캐릭터 쪽)부터 작은 수.
-  Widget _column(Seat s, SeatState st, bool reversed) {
+  /// 왼쪽·오른쪽 줄 (타일을 가로로 눕힘): 위부터 작은 수.
+  Widget _column(Seat s, SeatState st) {
     return LayoutBuilder(
       builder: (context, c) {
         final n = st.tiles.length;
@@ -161,10 +160,7 @@ class TableView extends StatelessWidget {
         final th = n == 0 ? 34.0 : ((c.maxHeight - gap * (n - 1)) / n).clamp(14.0, 34.0);
         final tw = th * 1.42;
         final tiles = [for (var i = 0; i < n; i++) _tile(s, st, i, tw, th)];
-        return Column(
-          mainAxisAlignment: reversed ? MainAxisAlignment.end : MainAxisAlignment.start,
-          children: _spaced(reversed ? tiles.reversed.toList() : tiles, gap, false),
-        );
+        return Column(children: _spaced(tiles, gap, false));
       },
     );
   }
@@ -348,7 +344,7 @@ class _Center extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        _NumberBoard(app: app),
+        const _NumberBoard(),
         const SizedBox(height: 6),
         _ActionBar(app: app),
       ],
@@ -610,125 +606,60 @@ class _DrawnSlot extends StatelessWidget {
   }
 }
 
-/// 숫자 판: 0~11 검정·흰색 24개 중 지금 내가 알 수 있는 것.
-/// 공개된 타일(모두가 앎)과 내 타일만 쓴다. 남의 숨은 숫자는 원래 받지 않으므로 새지 않는다.
+/// 숫자 판: 게임에 쓰는 타일 24개(검정·흰색 0~11)를 늘어놓은 판.
+/// 추리는 플레이어가 직접 하도록, 어떤 숫자가 나왔는지 같은 표시는 하지 않는다.
 class _NumberBoard extends StatelessWidget {
-  final AppState app;
-  const _NumberBoard({required this.app});
+  const _NumberBoard();
 
   @override
   Widget build(BuildContext context) {
-    final g = app.game!;
-    final state = <String, int>{}; // 2 = 공개됨, 1 = 내 숨은 타일
-    void mark(TileView t, bool mineHidden) {
-      if (t.number == null) return;
-      final k = '${t.black ? 'B' : 'W'}${t.number}';
-      final v = t.revealed ? 2 : (mineHidden ? 1 : 0);
-      if (v > (state[k] ?? 0)) state[k] = v;
-    }
-
-    for (final s in g.seats) {
-      for (final t in s.tiles) {
-        mark(t, s.id == app.myId);
-      }
-    }
-    if (g.drawn != null) mark(g.drawn!, g.turnId == app.myId);
-    final unknown = 24 - state.length;
-
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 5),
+      padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
       decoration: BoxDecoration(
         color: const Color(0xE6EEF3F8),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: Palette.tableLine),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = ((box.maxWidth - 36) / 12 - 3).clamp(14.0, 34.0);
+          final h = (w * 0.9).clamp(16.0, 24.0);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text('숫자 판', style: txt(12, bold: true, color: Palette.navy)),
-              const SizedBox(width: 10),
-              _legend(2, '공개됨'),
-              _legend(1, '내 타일'),
-              _legend(0, '모름'),
-              const Spacer(),
-              Text('아직 모르는 숫자 $unknown개', style: txt(11, color: Palette.inkSoft)),
-            ],
-          ),
-          const SizedBox(height: 3),
-          LayoutBuilder(
-            builder: (context, box) {
-              final w = ((box.maxWidth - 36) / 12 - 3).clamp(14.0, 34.0);
-              final h = (w * 0.9).clamp(16.0, 24.0);
-              return Column(
-                children: [
-                  for (final black in [true, false])
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 1.5),
-                      child: Row(
-                        children: [
-                          SizedBox(width: 36, child: Text(black ? '검정' : '흰색', style: txt(11, bold: true))),
-                          for (var n = 0; n <= 11; n++)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 3),
-                              child: _cell(black, n, state['${black ? 'B' : 'W'}$n'] ?? 0, w, h),
+              for (final black in [true, false])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 1.5),
+                  child: Row(
+                    children: [
+                      SizedBox(width: 36, child: Text(black ? '검정' : '흰색', style: txt(11, bold: true))),
+                      for (var n = 0; n <= 11; n++)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 3),
+                          child: Container(
+                            width: w,
+                            height: h,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: black ? Palette.blackTile : Palette.whiteTile,
+                              borderRadius: BorderRadius.circular(3),
+                              border: Border.all(color: const Color(0xFF3B3F45)),
                             ),
-                        ],
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ],
+                            child: Text(
+                              '$n',
+                              style: txt(h * 0.55, bold: true, color: black ? Colors.white : Palette.ink),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
-
-  static Widget _cell(bool black, int n, int st, double w, double h) {
-    if (st == 0) {
-      final c = black ? Palette.blackTile : Palette.whiteSide;
-      return Container(
-        width: w,
-        height: h,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: c.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(3),
-          border: Border.all(color: c.withValues(alpha: 0.4)),
-        ),
-        child: Text('$n', style: txt(h * 0.5, color: Palette.inkSoft.withValues(alpha: 0.55))),
-      );
-    }
-    return Container(
-      width: w,
-      height: h,
-      decoration: BoxDecoration(
-        color: black ? Palette.blackTile : Palette.whiteTile,
-        borderRadius: BorderRadius.circular(3),
-        border: Border.all(color: st == 1 ? Palette.mine : const Color(0xFF3B3F45), width: st == 1 ? 2 : 1),
-      ),
-      child: Stack(
-        children: [
-          Center(child: Text('$n', style: txt(h * 0.55, bold: true, color: black ? Colors.white : Palette.ink))),
-          if (st == 2) Positioned(left: 3, right: 3, bottom: 1.5, child: Container(height: 2, color: Palette.revealed)),
-        ],
-      ),
-    );
-  }
-
-  static Widget _legend(int st, String label) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _cell(false, 5, st, 14, 16),
-        const SizedBox(width: 3),
-        Text(label, style: txt(10.5, color: Palette.inkSoft)),
-      ],
-    ),
-  );
 }
 
 /// 내 줄 바로 위의 안내와 숫자 버튼 (참고 화면의 ④ 버튼 자리)
