@@ -245,42 +245,25 @@ class RetroWindow extends StatelessWidget {
   );
 }
 
-/// 다빈치 코드 로고 (참고 화면의 "麻雀 마작" 자리)
+/// 다빈치코드 로고: 다섯 글자를 같은 크기·같은 글씨로 (기울이지 않음)
 class Logo extends StatelessWidget {
   final double size;
   const Logo({super.key, this.size = 28});
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Text(
-        '다빈치',
-        style: TextStyle(
-          fontFamily: Fonts.body,
-          fontFamilyFallback: Fonts.fallback,
-          fontSize: size,
-          fontWeight: FontWeight.w900,
-          fontStyle: FontStyle.italic,
-          letterSpacing: -1,
-          color: Colors.white,
-          shadows: const [Shadow(color: Color(0xFF0B1A2E), offset: Offset(2, 2))],
-        ),
-      ),
-      SizedBox(width: size * 0.3), // 기울인 글자가 옆 글자와 겹치지 않게
-      Padding(
-        padding: EdgeInsets.only(bottom: size * 0.08),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('코드', style: txt(size * 0.48, bold: true, color: const Color(0xFFFFD86B))),
-            Text('team stim', style: txt(size * 0.32, color: const Color(0xFFBFD3EA))),
-          ],
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => Text(
+    '다빈치코드',
+    maxLines: 1,
+    style: TextStyle(
+      fontFamily: Fonts.body,
+      fontFamilyFallback: Fonts.fallback,
+      fontSize: size,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -0.5,
+      height: 1.1,
+      color: Colors.white,
+      shadows: const [Shadow(color: Color(0xFF0B1A2E), offset: Offset(2, 2))],
+    ),
   );
 }
 

@@ -78,7 +78,7 @@ class _SidePanelState extends State<SidePanel> {
     ),
     child: Row(
       children: [
-        const Logo(size: 30),
+        const Logo(size: 26),
         const Spacer(),
         Text('온라인', style: txt(12, bold: true, color: const Color(0xFFBFD3EA))),
       ],

@@ -15,7 +15,7 @@ flutter test                                    # 메시지 형식·자리 배�
 | `lib/app_state.dart` | 받은 메시지로 상태를 바꾸고(`onLine`), 버튼이 부르는 보내기 함수(`draw`, `guess`, `sendChat` …)를 모은 곳 |
 | `lib/net/` | 서버 연결. `java_utf.dart`가 자바 `writeUTF`/`readUTF`와 같은 바이트를 만들고 읽어요 |
 | `lib/protocol/` | 명령어 이름, 메시지 나누기(`proto.dart`), `STATE`·`ROOM`·`LOBBY` 읽기(`models.dart`) |
-| `lib/ui/table/table_view.dart` | 게임판. 2·3·4인 자리 배치(`sidesFor`, `buildSeats`), 타일 줄, 가운데 더미와 숫자 버튼 |
+| `lib/ui/table/table_view.dart` | 게임판. 2·3·4인 자리 배치(`sidesFor`, `buildSeats`), 타일 줄, 가운데(흩어 놓은 더미·뽑은 타일·숫자 판)와 숫자 버튼 |
 | `lib/ui/side_panel.dart` | 오른쪽 패널: 방 정보(대기실에서는 내 프로필), 채팅/추리 기록, 남은 시간, 나가기 |
 | `lib/ui/characters.dart`, `portrait.dart` | 캐릭터 24명의 목록과 얼굴 그림 (이미지 파일 없이 코드로 그림). 번호는 서버 `Proto.AVATARS`와 개수를 맞춰요 |
 | `lib/ui/profile.dart` | 게임판 귀퉁이의 프로필 카드, 액자 속 얼굴, 캐릭터 선택 창 |
