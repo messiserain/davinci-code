@@ -518,8 +518,6 @@ class _CharacterPickerState extends State<CharacterPicker> {
           PortraitFrame(avatar: c.id, size: s, color: const Color(0xFFFFC83A)),
           const SizedBox(height: 8),
           GoldText(c.name, size: 22),
-          const SizedBox(height: 2),
-          Text(c.role, style: txt(13, bold: true, color: Colors.white)),
           const SizedBox(height: 4),
           Text(
             '“${c.line}”',

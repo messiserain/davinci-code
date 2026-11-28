@@ -100,7 +100,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
           ),
           const SizedBox(height: 8),
           GoldText(c.name, size: 20),
-          Text(c.role, style: txt(12, bold: true, color: Colors.white)),
           const SizedBox(height: 6),
           RetroButton('캐릭터 고르기', height: 26, onPressed: () => showCharacterPicker(context, app)),
         ],

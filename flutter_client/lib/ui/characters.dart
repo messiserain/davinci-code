@@ -41,7 +41,7 @@ enum Animal { bear, panda, fox, cat, shiba, tiger }
 class Character {
   final int id;
   final String name;
-  final String role; // 한 줄 소개 (직업)
+  final String role; // 캐릭터 설정 (직업). 그림을 정할 때 참고용이고 화면에는 보여 주지 않는다
   final String line; // 대사
   final Kind kind;
   final Color skin; // 동물이면 털 색
