@@ -3,10 +3,11 @@
 //  자리 정하기
 //   - 나는 항상 아래. 다른 사람은 차례 순서대로 반시계 방향(오른쪽 → 위 → 왼쪽)에 앉는다.
 //     2인: 아래·위   3인: 아래·오른쪽·위   4인: 아래·오른쪽·위·왼쪽
-//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 두고, 각 사람의 타일 줄은 테이블 가장자리를 따라 놓는다.
+//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 두고, 각 사람의 타일 줄은 자기 카드 쪽 테이블 가장자리에 붙인다.
 //     (나는 왼쪽 아래, 오른쪽 사람은 오른쪽 아래, 위 사람은 오른쪽 위, 왼쪽 사람은 왼쪽 위)
-//     그래서 2인은 카드가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 온다.
-//   - 읽기 쉽게 모든 줄을 같은 방향으로: 가로 줄은 왼쪽에서 오른쪽, 세로 줄은 위에서 아래로 작은 수부터.
+//     그래서 2인은 카드가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 오고, 4인에서도 남의 줄이 내 카드 옆에 붙지 않는다.
+//   - 읽기 쉽게 숫자 순서는 모두 같은 방향: 가로 줄은 왼쪽에서 오른쪽, 세로 줄은 위에서 아래로 작은 수부터.
+//   - 줄 뒤에는 카드의 차례 번호와 같은 색 받침을 깔아 누구 줄인지 보이게 한다.
 //   - 옆자리(왼쪽·오른쪽) 타일은 가로로 눕힌 모양이지만 숫자는 바로 서 있어서 고개를 돌리지 않고 읽을 수 있다.
 //  가운데 판: 뒤집어 흩어 놓은 남은 타일(눌러서 뽑기), 이번에 뽑은 타일, 숫자 판(타일 24개를 늘어놓은 판), 숫자 버튼.
 import 'dart:math' as math;
@@ -117,11 +118,11 @@ class TableView extends StatelessWidget {
                 );
               case Side.left:
                 children.add(
-                  Positioned(left: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState)),
+                  Positioned(left: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, right: false)),
                 );
               case Side.right:
                 children.add(
-                  Positioned(right: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState)),
+                  Positioned(right: 10, top: ch, bottom: ch, width: colSide, child: _column(s, seatState, right: true)),
                 );
             }
           }
@@ -134,34 +135,65 @@ class TableView extends StatelessWidget {
 
   // ---------------------------------------------------------------- 타일 줄
 
-  /// 위·아래 줄: 왼쪽부터 작은 수. 위 줄은 테이블 위쪽 가장자리에, 아래 줄은 아래쪽 가장자리에 붙인다.
+  static const _rackPad = 4.0, _rackBorder = 1.5;
+  static const _rackInset = _rackPad + _rackBorder; // 받침 안쪽 여백 + 테두리 (Container는 테두리 두께도 안쪽으로 뺀다)
+
+  /// 위·아래 줄: 순서는 왼쪽부터 작은 수. 줄은 주인 카드 쪽에 붙인다
+  /// (아래 줄은 카드가 왼쪽 아래라 왼쪽에, 위 줄은 카드가 오른쪽 위라 오른쪽에).
   Widget _row(Seat s, SeatState st, double maxW, {required bool top}) {
     return LayoutBuilder(
       builder: (context, c) {
         final n = st.tiles.length;
         const gap = 3.0;
-        final tw = n == 0 ? maxW : ((c.maxWidth - gap * (n - 1)) / n).clamp(18.0, maxW);
+        final room = c.maxWidth - _rackInset * 2;
+        final tw = n == 0 ? maxW : ((room - gap * (n - 1)) / n).clamp(18.0, maxW);
         final th = tw * 1.42;
         final tiles = [for (var i = 0; i < n; i++) _tile(s, st, i, tw, th)];
-        return Row(
-          crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-          children: _spaced(tiles, gap, true),
+        return Align(
+          alignment: top ? Alignment.topRight : Alignment.bottomLeft,
+          child: _rack(
+            s,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+              children: _spaced(tiles, gap, true),
+            ),
+          ),
         );
       },
     );
   }
 
-  /// 왼쪽·오른쪽 줄 (타일을 가로로 눕힘): 위부터 작은 수.
-  Widget _column(Seat s, SeatState st) {
+  /// 왼쪽·오른쪽 줄 (타일을 가로로 눕힘): 순서는 위부터 작은 수. 줄은 주인 카드 쪽에 붙인다
+  /// (왼쪽 사람은 카드가 왼쪽 위라 위에, 오른쪽 사람은 카드가 오른쪽 아래라 아래에).
+  Widget _column(Seat s, SeatState st, {required bool right}) {
     return LayoutBuilder(
       builder: (context, c) {
         final n = st.tiles.length;
         const gap = 3.0;
-        final th = n == 0 ? 34.0 : ((c.maxHeight - gap * (n - 1)) / n).clamp(14.0, 34.0);
+        final room = c.maxHeight - _rackInset * 2;
+        final th = n == 0 ? 34.0 : ((room - gap * (n - 1)) / n).clamp(14.0, 34.0);
         final tw = th * 1.42;
         final tiles = [for (var i = 0; i < n; i++) _tile(s, st, i, tw, th)];
-        return Column(children: _spaced(tiles, gap, false));
+        return Align(
+          alignment: right ? Alignment.bottomRight : Alignment.topLeft,
+          child: _rack(s, Column(mainAxisSize: MainAxisSize.min, children: _spaced(tiles, gap, false))),
+        );
       },
+    );
+  }
+
+  /// 타일 받침: 카드의 차례 번호와 같은 색으로 깔아서 누구 줄인지 한눈에 보이게
+  Widget _rack(Seat s, Widget child) {
+    final color = Palette.seats[s.order % Palette.seats.length];
+    return Container(
+      padding: const EdgeInsets.all(_rackPad),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: color.withValues(alpha: 0.6), width: _rackBorder),
+      ),
+      child: child,
     );
   }
 
