@@ -24,7 +24,6 @@ class GoldText extends StatelessWidget {
       fontFamilyFallback: Fonts.fallback,
       fontSize: size,
       fontWeight: FontWeight.w900,
-      fontStyle: FontStyle.italic,
       height: 1.1,
       foreground: fg,
       color: color,
@@ -527,7 +526,7 @@ class _CharacterPickerState extends State<CharacterPicker> {
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: txt(12, color: const Color(0xFFCFDCF2)).copyWith(fontStyle: FontStyle.italic),
+            style: txt(12, color: const Color(0xFFCFDCF2)),
           ),
         ],
       );

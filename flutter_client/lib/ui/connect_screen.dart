@@ -76,8 +76,6 @@ class _ConnectScreenState extends State<ConnectScreen> {
               _form(app),
             ],
           ),
-          const SizedBox(height: 10),
-          Text('team stim · 네트워크프로그래밍', style: txt(11, color: const Color(0xFFBFD3EA))),
         ],
       ),
     );

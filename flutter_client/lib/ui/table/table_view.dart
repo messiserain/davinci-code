@@ -8,7 +8,7 @@
 //     그래서 2인은 캐릭터가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 오고, 누가 어느 줄의 주인인지 캐릭터와 줄이 'ㄴ'자로 이어져 보인다.
 //   - 타일은 그 사람 기준으로 작은 수부터: 아래 줄은 왼→오, 위 줄은 오→왼, 왼쪽 줄은 위→아래, 오른쪽 줄은 아래→위.
 //   - 옆자리(왼쪽·오른쪽) 타일은 가로로 눕힌 모양이지만 숫자는 바로 서 있어서 고개를 돌리지 않고 읽을 수 있다.
-//  가운데 판: 검정·흰색 더미(남은 수), 이번에 뽑은 타일, 소식, 숫자 버튼.
+//  가운데 판: 뒤집어 흩어 놓은 남은 타일(눌러서 뽑기), 이번에 뽑은 타일, 숫자 판(공개된 숫자·내 숫자), 숫자 버튼.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -314,6 +314,7 @@ class _Center extends StatelessWidget {
     if (game == null) return _waiting(context);
 
     final canDraw = app.myTurn && game.phase == 'DRAW';
+    final mine = game.turnId == app.myId;
     return Column(
       children: [
         SizedBox(
@@ -329,39 +330,26 @@ class _Center extends StatelessWidget {
                   child: Text(app.banner, style: txt(13, bold: true, color: Palette.turn)),
                 ),
         ),
-        const Spacer(),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _Pile(
-              key: const ValueKey('pile-B'),
-              black: true,
-              count: game.blackLeft,
-              enabled: canDraw && game.blackLeft > 0,
-              onTap: () => app.draw(true),
-            ),
-            const SizedBox(width: 22),
-            _Pile(
-              key: const ValueKey('pile-W'),
-              black: false,
-              count: game.whiteLeft,
-              enabled: canDraw && game.whiteLeft > 0,
-              onTap: () => app.draw(false),
-            ),
-            if (game.drawn != null) ...[
-              const SizedBox(width: 36),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TileWidget(tile: game.drawn!, width: 42, height: 60, mine: game.turnId == app.myId),
-                  const SizedBox(height: 4),
-                  _tag(game.turnId == app.myId ? '내가 뽑은 타일' : '${app.nameOf(game.turnId)}님이 뽑은 타일'),
-                ],
+        const SizedBox(height: 4),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _TileSpread(black: game.blackLeft, white: game.whiteLeft, canDraw: canDraw, onDraw: app.draw),
+              ),
+              const SizedBox(width: 10),
+              _DrawnSlot(
+                tile: game.drawn,
+                mine: mine,
+                label: game.drawn == null ? '뽑은 타일' : (mine ? '내가 뽑은 타일' : '${app.nameOf(game.turnId)}님이 뽑음'),
               ),
             ],
-          ],
+          ),
         ),
-        const Spacer(),
+        const SizedBox(height: 6),
+        _NumberBoard(app: app),
+        const SizedBox(height: 6),
         _ActionBar(app: app),
       ],
     );
@@ -417,49 +405,330 @@ Widget _tag(String text) => Container(
   child: Text(text, style: txt(11, color: Colors.white)),
 );
 
-/// 더미: 패를 쌓아 놓은 벽 모양
-class _Pile extends StatelessWidget {
-  final bool black;
-  final int count;
-  final bool enabled;
-  final VoidCallback onTap;
-  const _Pile({super.key, required this.black, required this.count, required this.enabled, required this.onTap});
+/// 가운데 더미: 실제 보드게임처럼 남은 타일을 뒤집어 흩어 놓는다. 아무 타일이나 누르면 그 색으로 한 장 뽑는다.
+/// (어느 숫자가 오는지는 서버가 정한다. 화면의 자리·기울기는 꾸밈이고, 매번 같은 값이라 화면이 흔들리지 않는다.)
+class _TileSpread extends StatelessWidget {
+  final int black;
+  final int white;
+  final bool canDraw;
+  final void Function(bool black) onDraw;
+  const _TileSpread({required this.black, required this.white, required this.canDraw, required this.onDraw});
+
+  static const _cols = 8, _rows = 3;
+
+  /// 24자리: 흔들림(dx, dy), 기울기(rot), 색, 사라지는 순서(order)
+  static final List<({double dx, double dy, double rot, bool black, double order})> _slots = () {
+    final r = math.Random(1128);
+    final colors = [for (var i = 0; i < 24; i++) i.isEven]..shuffle(r);
+    return [
+      for (var i = 0; i < 24; i++)
+        (
+          dx: r.nextDouble() * 2 - 1,
+          dy: r.nextDouble() * 2 - 1,
+          rot: r.nextDouble() * 2 - 1,
+          black: colors[i],
+          order: r.nextDouble(),
+        ),
+    ];
+  }();
+
+  /// 색마다 남은 개수만큼 자리를 고른다 (사라지는 순서가 정해져 있어서 한 장씩 빠져 보인다)
+  Set<int> _visible() {
+    final out = <int>{};
+    for (final b in [true, false]) {
+      final idx = [
+        for (var i = 0; i < 24; i++)
+          if (_slots[i].black == b) i,
+      ]..sort((x, y) => _slots[x].order.compareTo(_slots[y].order));
+      out.addAll(idx.take(b ? black : white));
+    }
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final shown = count.clamp(0, 4);
-    final stack = SizedBox(
-      width: 66,
-      height: 86,
-      child: Stack(
-        children: [
-          for (var i = 0; i < shown; i++)
-            Positioned(
-              left: 6.0 + i * 3,
-              top: 18.0 - i * 5,
-              child: TileWidget(tile: TileView(black, null, false), width: 44, height: 62),
-            ),
-          if (enabled)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(border: Border.all(color: Palette.turn, width: 3)),
-              ),
-            ),
-        ],
-      ),
-    );
     return Column(
-      mainAxisSize: MainAxisSize.min,
       children: [
-        MouseRegion(
-          cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-          child: GestureDetector(onTap: enabled ? onTap : null, child: stack),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final cw = c.maxWidth / _cols, ch = c.maxHeight / _rows;
+              final tw = math.min(cw * 0.66, ch * 0.62 / 1.4).clamp(12.0, 46.0);
+              final th = tw * 1.4;
+              final shown = _visible();
+              var keyB = false, keyW = false;
+              final tiles = <Widget>[];
+              for (var i = 0; i < 24; i++) {
+                if (!shown.contains(i)) continue;
+                final sl = _slots[i];
+                final x = (i % _cols + 0.5) * cw + sl.dx * (cw - tw) * 0.25;
+                final y = (i ~/ _cols + 0.5) * ch + sl.dy * (ch - th) * 0.25;
+                Key? key;
+                if (sl.black && !keyB) {
+                  key = const ValueKey('pile-B');
+                  keyB = true;
+                } else if (!sl.black && !keyW) {
+                  key = const ValueKey('pile-W');
+                  keyW = true;
+                }
+                tiles.add(
+                  Positioned(
+                    left: x - tw / 2,
+                    top: y - th / 2,
+                    child: Transform.rotate(
+                      angle: sl.rot * 0.15,
+                      child: _SpreadTile(
+                        key: key,
+                        black: sl.black,
+                        width: tw,
+                        height: th,
+                        enabled: canDraw,
+                        onTap: () => onDraw(sl.black),
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ...tiles,
+                  if (black + white == 0)
+                    Center(child: Text('더미가 비었어요', style: txt(13, bold: true, color: Palette.inkSoft))),
+                ],
+              );
+            },
+          ),
         ),
-        const SizedBox(height: 4),
-        _tag('${black ? '검정' : '흰색'} $count개'),
+        SizedBox(
+          height: 22,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _tag('검정 $black개'),
+              const SizedBox(width: 6),
+              _tag('흰색 $white개'),
+              if (canDraw) ...[
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    '아무 타일이나 눌러 가져오세요',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: txt(11, bold: true, color: Palette.navy),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
+}
+
+/// 흩어 놓은 뒷면 타일 하나: 내가 뽑을 차례면 금색으로 빛나고, 마우스를 올리면 살짝 들린다
+class _SpreadTile extends StatefulWidget {
+  final bool black;
+  final double width;
+  final double height;
+  final bool enabled;
+  final VoidCallback onTap;
+  const _SpreadTile({
+    super.key,
+    required this.black,
+    required this.width,
+    required this.height,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  @override
+  State<_SpreadTile> createState() => _SpreadTileState();
+}
+
+class _SpreadTileState extends State<_SpreadTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final up = widget.enabled && _hover;
+    final tile = Container(
+      transform: Matrix4.translationValues(0, up ? -4 : 0, 0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(4),
+        boxShadow: [
+          if (widget.enabled)
+            BoxShadow(color: const Color(0xFFFFC83A).withValues(alpha: up ? 0.95 : 0.45), blurRadius: up ? 10 : 5),
+          const BoxShadow(color: Color(0x40000000), blurRadius: 2, offset: Offset(1, 2)),
+        ],
+      ),
+      child: TileWidget(tile: TileView(widget.black, null, false), width: widget.width, height: widget.height),
+    );
+    if (!widget.enabled) return tile;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(onTap: widget.onTap, child: tile),
+    );
+  }
+}
+
+/// 이번 차례에 뽑은 타일 자리 (비어 있으면 물음표)
+class _DrawnSlot extends StatelessWidget {
+  final TileView? tile;
+  final bool mine;
+  final String label;
+  const _DrawnSlot({required this.tile, required this.mine, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 92,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 86,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0x33FFFFFF),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: tile == null ? const Color(0x885E7C9A) : Palette.turn, width: 2),
+            ),
+            child: tile == null
+                ? const Icon(Icons.help_outline, color: Color(0x885E7C9A), size: 28)
+                : TileWidget(tile: tile!, width: 46, height: 66, mine: mine),
+          ),
+          const SizedBox(height: 4),
+          FittedBox(fit: BoxFit.scaleDown, child: _tag(label)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 숫자 판: 0~11 검정·흰색 24개 중 지금 내가 알 수 있는 것.
+/// 공개된 타일(모두가 앎)과 내 타일만 쓴다. 남의 숨은 숫자는 원래 받지 않으므로 새지 않는다.
+class _NumberBoard extends StatelessWidget {
+  final AppState app;
+  const _NumberBoard({required this.app});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = app.game!;
+    final state = <String, int>{}; // 2 = 공개됨, 1 = 내 숨은 타일
+    void mark(TileView t, bool mineHidden) {
+      if (t.number == null) return;
+      final k = '${t.black ? 'B' : 'W'}${t.number}';
+      final v = t.revealed ? 2 : (mineHidden ? 1 : 0);
+      if (v > (state[k] ?? 0)) state[k] = v;
+    }
+
+    for (final s in g.seats) {
+      for (final t in s.tiles) {
+        mark(t, s.id == app.myId);
+      }
+    }
+    if (g.drawn != null) mark(g.drawn!, g.turnId == app.myId);
+    final unknown = 24 - state.length;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 5),
+      decoration: BoxDecoration(
+        color: const Color(0xE6EEF3F8),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: Palette.tableLine),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Text('숫자 판', style: txt(12, bold: true, color: Palette.navy)),
+              const SizedBox(width: 10),
+              _legend(2, '공개됨'),
+              _legend(1, '내 타일'),
+              _legend(0, '모름'),
+              const Spacer(),
+              Text('아직 모르는 숫자 $unknown개', style: txt(11, color: Palette.inkSoft)),
+            ],
+          ),
+          const SizedBox(height: 3),
+          LayoutBuilder(
+            builder: (context, box) {
+              final w = ((box.maxWidth - 36) / 12 - 3).clamp(14.0, 34.0);
+              final h = (w * 0.9).clamp(16.0, 24.0);
+              return Column(
+                children: [
+                  for (final black in [true, false])
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 1.5),
+                      child: Row(
+                        children: [
+                          SizedBox(width: 36, child: Text(black ? '검정' : '흰색', style: txt(11, bold: true))),
+                          for (var n = 0; n <= 11; n++)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 3),
+                              child: _cell(black, n, state['${black ? 'B' : 'W'}$n'] ?? 0, w, h),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  static Widget _cell(bool black, int n, int st, double w, double h) {
+    if (st == 0) {
+      final c = black ? Palette.blackTile : Palette.whiteSide;
+      return Container(
+        width: w,
+        height: h,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(3),
+          border: Border.all(color: c.withValues(alpha: 0.4)),
+        ),
+        child: Text('$n', style: txt(h * 0.5, color: Palette.inkSoft.withValues(alpha: 0.55))),
+      );
+    }
+    return Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: black ? Palette.blackTile : Palette.whiteTile,
+        borderRadius: BorderRadius.circular(3),
+        border: Border.all(color: st == 1 ? Palette.mine : const Color(0xFF3B3F45), width: st == 1 ? 2 : 1),
+      ),
+      child: Stack(
+        children: [
+          Center(child: Text('$n', style: txt(h * 0.55, bold: true, color: black ? Colors.white : Palette.ink))),
+          if (st == 2) Positioned(left: 3, right: 3, bottom: 1.5, child: Container(height: 2, color: Palette.revealed)),
+        ],
+      ),
+    );
+  }
+
+  static Widget _legend(int st, String label) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _cell(false, 5, st, 14, 16),
+        const SizedBox(width: 3),
+        Text(label, style: txt(10.5, color: Palette.inkSoft)),
+      ],
+    ),
+  );
 }
 
 /// 내 줄 바로 위의 안내와 숫자 버튼 (참고 화면의 ④ 버튼 자리)
@@ -483,7 +752,7 @@ class _ActionBar extends StatelessWidget {
             _ => '(추리하는 중)',
           }}';
     } else if (phase == 'DRAW') {
-      text = '내 차례! 가운데 검정이나 흰색 더미를 눌러 한 장 뽑으세요.';
+      text = '내 차례! 가운데에서 검정이나 흰색 타일을 하나 눌러 가져오세요.';
     } else if (phase == 'REVEAL_SELF') {
       text = '더미가 비었습니다. 공개할 내 숨은 타일을 누르세요.';
     } else {
