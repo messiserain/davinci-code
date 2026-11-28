@@ -107,7 +107,7 @@ class _SidePanelState extends State<SidePanel> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(app.myName, maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(14, bold: true)),
-                Text('${c.name} · ${c.role}', maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(11.5, color: Palette.navy)),
+                Text('캐릭터: ${c.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: txt(11.5, color: Palette.navy)),
                 Text(
                   '접속 ${app.users.length}명 · 방 ${app.rooms.length}개',
                   maxLines: 1,
