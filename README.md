@@ -90,6 +90,13 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                 # 화면 �
 java -cp bin davinci.client.ui.Shots shots                            # 창 3개로 채팅한 뒤 화면을 shots/에 저장
 ```
 
+게임 규칙 시험은 `test/`에 있고, 테스트 프레임워크 없이 main으로 돌려요. 실패가 있으면 종료 코드가 1이에요.
+
+```bash
+javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
+java -cp bin davinci.server.GameStateTest
+```
+
 Eclipse에서는 이 폴더를 기존 프로젝트로 가져오면 돼요(`.project`, `.classpath` 포함). 인코딩은 UTF-8, Java Compiler 준수 수준은 21로 맞춰요.
 
 ## 구조
