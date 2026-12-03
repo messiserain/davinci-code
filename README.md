@@ -70,31 +70,33 @@
 JDK 21 이상만 있으면 돼요. 외부 라이브러리와 빌드 도구(Maven, Gradle)는 쓰지 않아요.
 소스는 `src/`, 컴파일 결과는 `bin/`에 생기고, `bin/`은 Git에 올리지 않아요.
 
+레포 최상위 폴더에서 컴파일해요. 시험 코드(`test/`)도 함께 컴파일해요.
+
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src -name "*.java")
-java -cp bin <메인 클래스의 전체 이름>
+javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
 ```
 
-서버를 먼저 띄운 뒤 클라이언트를 여러 개(최대 4개) 실행해서 시험해요. 레포 최상위 폴더에서 실행해요.
+서버를 먼저 띄운 뒤 클라이언트를 여러 개(최대 4개) 실행해요.
 
 ```bash
 java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer        # 서버 (기본 포트 30000, 다른 포트는 뒤에 숫자로)
 java -cp bin davinci.client.ui.ClientMain                             # 클라이언트 (접속 창에서 주소·포트·닉네임 입력)
 ```
 
-시험 코드는 `test/`에 있어요. 테스트 프레임워크 없이 `main`으로 돌려요.
+### 시험
+
+테스트 프레임워크 없이 `main`으로 돌려요. 실패가 있으면 종료 코드가 1이에요.
 
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
-java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                 # 화면 없이 소켓으로 채팅 기능 검사
-java -cp bin davinci.client.ui.Shots shots                            # 창 3개로 채팅한 뒤 화면을 shots/에 저장
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest     # 게임 규칙 엔진 검사 (네트워크 없이)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                 # 화면 없이 소켓으로 접속·채팅 검사
 ```
 
-게임 규칙 시험은 `test/`에 있고, 테스트 프레임워크 없이 main으로 돌려요. 실패가 있으면 종료 코드가 1이에요.
+직접 해 보는 도구도 있어요.
 
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
-java -cp bin davinci.server.GameStateTest
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.ConsolePlay 2     # 콘솔에서 게임 규칙을 직접 해 보기 (인원 2~4, 뒤에 시드)
+java -cp bin davinci.client.ui.Shots shots                            # 창 3개로 채팅한 뒤 화면을 shots/에 저장
 ```
 
 Eclipse에서는 이 폴더를 기존 프로젝트로 가져오면 돼요(`.project`, `.classpath` 포함). 인코딩은 UTF-8, Java Compiler 준수 수준은 21로 맞춰요.
@@ -107,7 +109,7 @@ src/davinci/
 ├─ server/     서버 메인, 접속 관리(클라이언트마다 스레드), 방·대기실, 게임 상태와 규칙 판정
 └─ client/     클라이언트 메인, 서버 연결과 메시지 송수신
    └─ ui/      Swing 화면: 접속, 대기실, 게임판, 결과
-test/davinci/  시험 코드 (ChatTest, Shots)
+test/davinci/  시험 코드와 도구 (GameStateTest, ChatTest, ConsolePlay, Shots)
 ```
 
 - **서버가 판정해요.** 타일 섞기·분배·정렬, 추리 판정, 탈락과 승패는 모두 서버가 정하고, 클라이언트는 입력을 보내고 화면을 그리기만 해요.

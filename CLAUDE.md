@@ -9,7 +9,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 외부 라이브러리나 프레임워크를 추가하지 말고 JDK 표준 라이브러리만 쓴다.
 - 일정: 11월 말까지 1순위인 2인 대전을 완성하고, 12월에 2·3순위 기능을 붙인 뒤 시연 영상을 찍는다.
 
-현재 접속·닉네임·채팅·귓속말 코드가 있고(`Hub`, `Connection`, `NetClient`, `MainFrame`, `ChatPanel`), 게임 진행은 아직 없다. 게임 명령어는 `davinci.server.GameHandlers`에 등록한다. 시험 코드는 `test/`에 있고 `main`으로 돌린다(`davinci.ChatTest`).
+현재 상태:
+
+- 접속·닉네임·채팅·귓속말은 동작한다(`Hub`, `Connection`, `NetClient`, `MainFrame`, `ChatPanel`).
+- 게임 규칙 엔진 `davinci.server.GameState`가 있다(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다). 타일 모델과 단계는 `davinci.common.Tile`, `Phase`다.
+- 엔진은 아직 서버에 연결되지 않았다. 방·게임 명령어는 `davinci.server.GameHandlers.register`에 등록하며, 지금은 비어 있다. 클라이언트 게임판(`BoardPanel`)도 게임 메시지와 아직 이어지지 않았다.
+- 시험 코드는 `test/`에 있고 `main`으로 돌린다: `davinci.server.GameStateTest`(규칙), `davinci.ChatTest`(소켓·채팅). `ConsolePlay`, `Shots`는 사람이 직접 조작하는 도구다.
 
 ## Java 버전
 
@@ -24,11 +29,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 명령줄에서 빌드하고 실행하는 방법(Git Bash 기준):
 
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src -name "*.java")
-java -cp bin <메인 클래스의 전체 이름>
+javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer      # 서버 (기본 포트 30000)
+java -cp bin davinci.client.ui.ClientMain                           # 클라이언트
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest   # 규칙 시험 (실패 시 종료 코드 1)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·채팅 시험
 ```
 
-서버를 먼저 띄운 뒤 클라이언트를 여러 개 실행해서 시험한다. 클라이언트는 서버 IP와 포트로 접속한다.
+레포 최상위에서 실행한다. 서버를 먼저 띄운 뒤 클라이언트를 여러 개 실행해서 시험한다. PR을 올리기 전에 두 시험이 모두 통과해야 한다.
 
 ## 패키지 구조
 
