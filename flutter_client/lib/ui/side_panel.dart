@@ -1,4 +1,4 @@
-// 오른쪽 패널 (참고 화면 배치: 로고 → ①정보창 → 기록 → ⑤채팅 → ⑥TIME·입력 → 버튼)
+// 오른쪽 패널
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -79,6 +79,15 @@ class _SidePanelState extends State<SidePanel> {
     child: Row(
       children: [
         const Logo(size: 26),
+        const Spacer(),
+        RetroButton(
+          app.soundOn ? '소리 켬' : '소리 끔',
+          key: const ValueKey('sound'),
+          width: 64,
+          height: 22,
+          fontSize: 11,
+          onPressed: app.toggleSound,
+        ),
       ],
     ),
   );
@@ -122,7 +131,7 @@ class _SidePanelState extends State<SidePanel> {
     );
   }
 
-  // ① 정보창 (방 안)
+  // 정보창
   Widget _info() {
     final room = app.room!;
     final game = app.game;
@@ -131,8 +140,11 @@ class _SidePanelState extends State<SidePanel> {
       rows
         ..add(('방 번호', '${room.id}번방'))
         ..add(('방 제목', room.title))
-        ..add(('인원', '${room.members.length} / ${room.max}명'))
-        ..add(('제한시간', room.timeLimit == 0 ? '없음' : '${room.timeLimit}초'));
+        ..add((
+          '인원',
+          '${room.members.length} / ${room.max}명${room.watchers.isEmpty ? '' : ' · 관전 ${room.watchers.length}'}',
+        ))
+        ..add(('규칙', '${room.timeLimit == 0 ? '시간 제한 없음' : '${room.timeLimit}초'} · ${room.jokers ? '조커 있음' : '조커 없음'}'));
       if (game != null) {
         rows.add(('남은 더미', '검정 ${game.blackLeft} · 흰색 ${game.whiteLeft}'));
       } else {
@@ -207,7 +219,7 @@ class _SidePanelState extends State<SidePanel> {
     ),
   );
 
-  // ⑤ 채팅: 옛날 게임처럼 말풍선 없이 한 줄씩 (reverse라서 새 글이 항상 아래에 보인다)
+  // 채팅: 말풍선 없이 한 줄씩
   Widget _chatBox() {
     final lines = app.chat;
     return Container(
@@ -257,7 +269,7 @@ class _SidePanelState extends State<SidePanel> {
     }
   }
 
-  // ⑥ 남은 시간 (칸으로 나뉜 막대)
+  // 남은 시간
   Widget _timeRow() {
     final total = app.room?.timeLimit ?? 0;
     final left = app.playing ? app.secondsLeft : 0;
@@ -329,6 +341,14 @@ class _SidePanelState extends State<SidePanel> {
     final List<Widget> buttons;
     if (room == null) {
       buttons = [Expanded(child: RetroButton('접속 끊기', height: 30, onPressed: app.disconnect))];
+    } else if (app.watching) {
+      buttons = [
+        if (app.canJoin) ...[
+          Expanded(child: RetroButton('참가하기', height: 30, primary: true, onPressed: app.joinGame)),
+          const SizedBox(width: 4),
+        ],
+        Expanded(child: RetroButton('관전 그만', height: 30, onPressed: app.leaveRoom)),
+      ];
     } else {
       final me = room.member(app.myId);
       final waiting = app.game == null;

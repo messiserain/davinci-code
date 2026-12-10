@@ -1,6 +1,4 @@
-// 미리보기 (서버 없이 화면만): flutter run -d windows -t lib/main_demo.dart
-// 위쪽 버튼으로 로비·대기실·2인·3인·4인 게임·결과 화면을 예시 데이터로 바로 볼 수 있다.
-// 버튼을 누르면 서버로 보낼 메시지가 채팅창에 "보낼 메시지: …"로 나온다.
+// 미리보기: flutter run -d windows -t lib/main_demo.dart
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
@@ -19,6 +17,8 @@ void main(List<String> args) {
       app.onLine(line);
     }
     if (scene == '3인 게임') app.selectTarget(3, 2); // 숫자 버튼이 켜진 모습
+    if (scene == '랭킹') app.openRanking(); // 예시 연결이 RANKING으로 답한다
+    if (scene == '다시 연결 중') app.showReconnecting(3);
   }
 
   // 실행 인자 --scene "4인 게임" 으로 그 장면부터 볼 수 있다

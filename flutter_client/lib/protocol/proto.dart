@@ -1,14 +1,10 @@
 // 서버와 주고받는 메시지 형식. 서버의 davinci.common.Proto / Msg와 같은 규칙이다.
-//
-// 메시지 하나 = 명령어 ⇥ 값1 ⇥ 값2 …  (⇥ = 탭)
-// 목록 값은 항목을 RS(\u001E), 항목 안의 값을 US(\u001F)로 나눈다.
-// 자세한 표는 docs/PROTOCOL.md에 있다.
 
 const String fs = '\t';
 const String rs = '\u001E';
 const String us = '\u001F';
 
-/// 고를 수 있는 캐릭터 수 (서버 Proto.AVATARS, ui/characters.dart 목록과 같아야 한다)
+/// 고를 수 있는 캐릭터 수
 const int avatarCount = 24;
 
 class Cmd {
@@ -21,10 +17,14 @@ class Cmd {
   static const chat = 'CHAT';
   static const whisper = 'WHISPER';
   static const avatar = 'AVATAR';
+  static const ping = 'PING'; // 연결 확인 (10초마다)
+  static const pong = 'PONG';
   // 대기실과 방
   static const lobby = 'LOBBY';
   static const create = 'CREATE';
   static const enter = 'ENTER';
+  static const watch = 'WATCH';
+  static const join = 'JOIN';
   static const room = 'ROOM';
   static const ready = 'READY';
   static const start = 'START';
@@ -35,6 +35,7 @@ class Cmd {
   static const state = 'STATE';
   static const turn = 'TURN';
   static const draw = 'DRAW';
+  static const joker = 'JOKER';
   static const guess = 'GUESS';
   static const guessed = 'GUESSED';
   static const stop = 'STOP';
@@ -44,6 +45,9 @@ class Cmd {
   static const timeout = 'TIMEOUT';
   static const forfeit = 'FORFEIT';
   static const gameOver = 'GAMEOVER';
+  // 전적
+  static const rank = 'RANK';
+  static const ranking = 'RANKING';
 }
 
 /// 명령어와 값들을 탭으로 이어 한 줄로 만든다.
@@ -68,7 +72,7 @@ String clean(String s, int maxLen) {
   return r;
 }
 
-/// 로그에 보기 좋게: 탭은 ⇥, 목록 구분자는 │ 와 , 로 바꾼다.
+/// 로그에 보기 좋게 탭과 목록 구분자를 기호로 바꾼다.
 String pretty(String line) => line.replaceAll(fs, '⇥').replaceAll(rs, '│').replaceAll(us, ',');
 
 /// 받은 한 줄을 명령어와 값들로 나눈 것. 값이 없거나 숫자가 아니어도 기본값을 돌려준다.
@@ -79,7 +83,7 @@ class Msg {
   Msg(this.cmd, this.fields);
 
   factory Msg.parse(String line) {
-    final parts = line.split(fs); // Dart의 split은 끝의 빈 값도 남긴다 (Java의 split(fs, -1)과 같음)
+    final parts = line.split(fs); // Dart의 split은 끝의 빈 값도 남긴다
     return Msg(parts.first.trim().toUpperCase(), parts.sublist(1));
   }
 

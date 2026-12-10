@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import '../../protocol/models.dart';
 import '../theme.dart';
 
-/// 타일 하나 (마작 패처럼 아래에 두께가 보이는 입체 모양).
-/// - 검정/흰색 바탕에 숫자. 숫자를 모르는 남의 숨은 타일은 숫자 대신 뒷면 무늬만.
-/// - 공개된 타일은 아래에 빨간 줄, 내 숨은 타일은 오른쪽 아래에 작은 자물쇠.
+/// 조커 글자 색: 검정 타일에는 금색, 흰 타일에는 주황
+Color jokerColor(bool black) => black ? const Color(0xFFFFC83A) : const Color(0xFFD9731A);
+
+/// 타일 하나.
 class TileWidget extends StatelessWidget {
   final TileView tile;
   final double width;
@@ -36,7 +37,19 @@ class TileWidget extends StatelessWidget {
     final depth = (short * 0.12).clamp(2.0, 6.0);
 
     Widget content;
-    if (tile.number != null) {
+    if (tile.joker) {
+      content = Text(
+        'J',
+        style: TextStyle(
+          fontFamily: Fonts.number,
+          fontFamilyFallback: const ['Tahoma', 'Arial'],
+          fontSize: short * 0.5,
+          fontWeight: FontWeight.w900,
+          color: jokerColor(black),
+          height: 1,
+        ),
+      );
+    } else if (tile.number != null) {
       content = Text(
         '${tile.number}',
         style: TextStyle(
@@ -49,7 +62,7 @@ class TileWidget extends StatelessWidget {
         ),
       );
     } else {
-      // 뒷면: 숫자 없이 안쪽 테두리 무늬만 (색은 보인다)
+      // 뒷면: 숫자 없이 안쪽 테두리 무늬만
       content = Container(
         margin: EdgeInsets.all(short * 0.16),
         decoration: BoxDecoration(
@@ -68,7 +81,7 @@ class TileWidget extends StatelessWidget {
     final box = Container(
       width: width,
       height: height,
-      // 크기는 애니메이션하지 않는다 (줄에 타일이 늘 때 잠깐이라도 넘치지 않게). 고른 타일은 위로 살짝.
+      // 크기는 애니메이션하지 않는다. 고른 타일은 위로 살짝.
       transform: Matrix4.translationValues(0, selected ? -5 : 0, 0),
       decoration: BoxDecoration(
         color: side,

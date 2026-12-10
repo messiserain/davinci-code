@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 /// 온라인 보드게임(넷마블 마작 등) 느낌의 색과 입체 버튼. 글씨는 깔끔한 맑은 고딕.
-/// Windows에 들어 있는 글꼴을 쓰고, 없으면(웹·맥) 비슷한 고딕 글꼴로 대신한다.
 class Palette {
   // 창 테두리와 제목 줄
   static const navy = Color(0xFF1E3B63);
@@ -20,7 +19,7 @@ class Palette {
   static const inkSoft = Color(0xFF4E6278);
   static const notice = Color(0xFF2752A0);
 
-  // 게임판 (밝은 청회색 바깥 띠 + 무늬 있는 가운데 판)
+  // 게임판
   static const table = Color(0xFFC3D1DE);
   static const tableDark = Color(0xFF9DB4C9);
   static const felt = Color(0xFF9CB6CD);
@@ -32,7 +31,7 @@ class Palette {
   static const blackSide = Color(0xFF0F1012);
   static const whiteTile = Color(0xFFF7F3E6);
   static const whiteSide = Color(0xFFBDB29A);
-  static const revealed = Color(0xFFD23C2C); // 공개된 타일 표시 (빨강)
+  static const revealed = Color(0xFFD23C2C); // 공개된 타일 표시
   static const selected = Color(0xFFFF3B30); // 고른 상대 타일
   static const turn = Color(0xFFFFC53D); // 지금 차례
 
@@ -40,7 +39,7 @@ class Palette {
   static const mine = Color(0xFF1D8A4E);
   static const others = [Color(0xFFD4541F), Color(0xFF6A43C2), Color(0xFF1F7AC4), Color(0xFF6B7785)];
 
-  /// 캐릭터 옷 색 (자리 순서대로: 나, 다음, 그다음 …)
+  /// 캐릭터 옷 색
   static const seats = [Color(0xFF3AA36B), Color(0xFFE0703F), Color(0xFF8063D6), Color(0xFF3C8DD6)];
 
   static Color chatColor(int index) => index < 0 ? mine : others[index.clamp(0, others.length - 1)];
@@ -94,7 +93,7 @@ ThemeData buildTheme() {
   );
 }
 
-/// 볼록한 테두리 (위·왼쪽은 밝게, 아래·오른쪽은 어둡게) - 옛날 윈도우 버튼 느낌
+/// 볼록한 테두리 - 옛날 윈도우 버튼 느낌
 Border bevel({bool pressed = false, Color light = Colors.white, Color dark = const Color(0xFF5D7690)}) {
   final a = BorderSide(color: pressed ? dark : light, width: 1.5);
   final b = BorderSide(color: pressed ? light : dark, width: 1.5);
@@ -109,6 +108,7 @@ class RetroButton extends StatefulWidget {
   final double height;
   final bool primary; // 주황 강조 버튼
   final double fontSize;
+  final bool faded; // 누를 수는 있지만 흐리게 (추리 노트로 보면 올 수 없는 숫자)
 
   const RetroButton(
     this.label, {
@@ -118,6 +118,7 @@ class RetroButton extends StatefulWidget {
     this.height = 26,
     this.primary = false,
     this.fontSize = 12,
+    this.faded = false,
   });
 
   @override
@@ -142,9 +143,11 @@ class _RetroButtonState extends State<RetroButton> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: on ? (_down ? colors.reversed.toList() : colors) : const [Color(0xFFE6EAEE), Color(0xFFCDD4DB)],
+          colors: on && !widget.faded
+              ? (_down ? colors.reversed.toList() : colors)
+              : const [Color(0xFFE6EAEE), Color(0xFFCDD4DB)],
         ),
-        border: bevel(pressed: _down), // 색이 다른 테두리라 모서리는 둥글게 하지 않는다 (옛날 버튼처럼 각지게)
+        border: bevel(pressed: _down), // 색이 다른 테두리라 모서리는 둥글게 하지 않는다
       ),
       child: Center(
         widthFactor: 1,
@@ -152,7 +155,7 @@ class _RetroButtonState extends State<RetroButton> {
           widget.label,
           maxLines: 1,
           overflow: TextOverflow.clip,
-          style: txt(widget.fontSize, bold: true, color: on ? Palette.ink : const Color(0xFF9AA6B2)),
+          style: txt(widget.fontSize, bold: true, color: on && !widget.faded ? Palette.ink : const Color(0xFF9AA6B2)),
         ),
       ),
     );
@@ -170,7 +173,7 @@ class _RetroButtonState extends State<RetroButton> {
   }
 }
 
-/// 남색 제목 줄 (창 제목, 상자 제목)
+/// 남색 제목 줄
 class TitleStrip extends StatelessWidget {
   final String text;
   final double height;
@@ -187,7 +190,7 @@ class TitleStrip extends StatelessWidget {
   );
 }
 
-/// 테두리 있는 상자 (제목 줄은 선택)
+/// 테두리 있는 상자
 class RetroBox extends StatelessWidget {
   final String? title;
   final Widget child;
@@ -219,7 +222,7 @@ class RetroBox extends StatelessWidget {
   );
 }
 
-/// 창 모양 대화상자 (남색 제목 줄 + 회색 몸통)
+/// 창 모양 대화상자
 class RetroWindow extends StatelessWidget {
   final String title;
   final Widget child;
@@ -245,7 +248,7 @@ class RetroWindow extends StatelessWidget {
   );
 }
 
-/// 다빈치코드 로고: 다섯 글자를 같은 크기·같은 글씨로 (기울이지 않음)
+/// 다빈치코드 로고: 다섯 글자를 같은 크기·같은 글씨로
 class Logo extends StatelessWidget {
   final double size;
   const Logo({super.key, this.size = 28});
@@ -277,3 +280,37 @@ BoxDecoration insetBox({Color color = Colors.white}) => BoxDecoration(
     right: BorderSide(color: Colors.white),
   ),
 );
+
+/// 처음 나타날 때 살짝 커지면서 나타난다. glow면 노란 빛이 퍼졌다가 사라진다 (새로 넣거나 맞힌 타일).
+class PopIn extends StatelessWidget {
+  final Widget child;
+  final double from;
+  final bool glow;
+  final Duration duration;
+  const PopIn({
+    super.key,
+    required this.child,
+    this.from = 0.8,
+    this.glow = false,
+    this.duration = const Duration(milliseconds: 450),
+  });
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: duration,
+    curve: Curves.easeOutBack,
+    child: child,
+    builder: (context, v, child) {
+      final scaled = Transform.scale(scale: from + (1 - from) * v, child: child);
+      if (!glow) return Opacity(opacity: v.clamp(0.0, 1.0), child: scaled);
+      final fade = (1 - v).clamp(0.0, 1.0);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          boxShadow: [BoxShadow(color: Palette.turn.withValues(alpha: fade * 0.9), blurRadius: 14, spreadRadius: 3)],
+        ),
+        child: scaled,
+      );
+    },
+  );
+}

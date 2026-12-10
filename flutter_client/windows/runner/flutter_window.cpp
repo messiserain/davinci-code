@@ -1,8 +1,11 @@
 #include "flutter_window.h"
 
+#include <flutter_windows.h>
+
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "sound_channel.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +28,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  RegisterSoundChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -65,6 +69,21 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
+    case WM_GETMINMAXINFO: {
+      // Keep the client area at least 1100 x 700 (the smallest layout tested).
+      RECT window_rect, client_rect;
+      GetWindowRect(hwnd, &window_rect);
+      GetClientRect(hwnd, &client_rect);
+      LONG frame_w = (window_rect.right - window_rect.left) - client_rect.right;
+      LONG frame_h = (window_rect.bottom - window_rect.top) - client_rect.bottom;
+      double scale = FlutterDesktopGetDpiForMonitor(
+                         MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)) /
+                     96.0;
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      info->ptMinTrackSize.x = static_cast<LONG>(1100 * scale) + frame_w;
+      info->ptMinTrackSize.y = static_cast<LONG>(700 * scale) + frame_h;
+      return 0;
+    }
   }
 
   return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
