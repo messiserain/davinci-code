@@ -102,6 +102,8 @@ flutter run -d windows -t lib/main_demo.dart    # 미리보기: 서버 없이 2�
 
 ### 3) 시험
 
+서버 시험은 테스트 프레임워크 없이 `main`으로 돌려요. 실패가 있으면 종료 코드가 1이에요.
+
 ```bash
 java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest      # 규칙 엔진, 조커 (22개)
 java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest                  # 접속·채팅·귓속말·도배 방지 (28개)
@@ -109,13 +111,19 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.GameServerTest            # 방·2�
 cd flutter_client && flutter test                                      # 메시지 형식·자리 배치·화면 넘침·추리 노트·랭킹·다시 연결·효과음 (67개)
 # 실제 서버에 붙어 화면을 눌러 끝까지 한 판 (서버와 봇을 먼저 띄운 뒤):
 flutter test integration_test/game_test.dart -d windows --dart-define=PORT=30000 --dart-define=PLAYERS=3
-# 접속 시험: 이 PC의 네트워크 주소로, 느리고(80±60ms) 잘게 쪼개지는 중계기를 거쳐 한 판. 중간에 연결을 두 번 끊어요
+# 접속 시험: 이 PC의 네트워크 주소로, 느리고(80±60ms) 잘게 쪼개지는 중계기를 거쳐 한 판. 중간에 연결을 세 번 끊어요
 flutter test integration_test/network_test.dart -d windows --dart-define=PORT=30000
 ```
 
+직접 해 보는 도구도 있어요.
+
+```bash
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.ConsolePlay 2     # 콘솔에서 게임 규칙을 직접 해 보기 (인원 2~4, 뒤에 시드)
+```
+
 `network_test`는 시험 안에 중계기(relay)를 두고 클라이언트를 `127.0.0.1`이 아닌 이 PC의 와이파이·랜 주소로 접속시켜요.
-메시지를 1~7바이트씩 쪼개 늦게 보내고, 한 번은 연결을 바로 끊고(소켓 닫힘), 한 번은 아무것도 보내지 않게 막아(선이 뽑힌 것과 같음)
-클라이언트가 알아채고 다시 연결해 같은 자리에서 끝까지 두는지 확인해요.
+메시지를 1~7바이트씩 쪼개 늦게 보내고, 한 번은 연결을 바로 끊고(소켓 닫힘), 한 번은 아무것도 보내지 않게 막고(선이 뽑힌 것과 같음),
+한 번은 끊은 뒤 7초 동안 다시 접속해도 답이 없게 해서(길이 막힘) 클라이언트가 알아채고 다시 연결해 같은 자리에서 끝까지 두는지 확인해요.
 
 ## 구조
 

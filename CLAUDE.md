@@ -9,7 +9,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 서버는 JDK 표준 라이브러리만, 클라이언트는 Flutter SDK만 쓰고 pub 패키지를 추가하지 않는다.
 - 일정: 11월 말까지 1순위인 2인 대전을 완성하고, 12월에 2·3순위 기능을 붙인 뒤 시연 영상을 찍는다.
 
-서버(`src/`)는 접속·채팅(`Hub`)과 방·게임 진행(`GameHandlers`, 규칙 판정은 `GameState`)이 있고, 클라이언트는 Flutter(`flutter_client/`)다. 시험 코드는 `test/`(`main`으로 실행)와 `flutter_client/test/`, `flutter_client/integration_test/`에 있다.
+현재 상태:
+
+- 서버(`src/`)는 접속·채팅(`Hub`, `Connection`), 방·게임 진행(`GameHandlers`, 방은 `Room`), 규칙 엔진 `GameState`(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다), 전적(`Records`)으로 나뉜다. 2~4인, 조커, 제한시간, 관전, 전적·랭킹, 끊겼다가 다시 연결까지 동작한다.
+- 클라이언트는 Flutter(`flutter_client/`)다. Swing 클라이언트(`davinci.client`)는 Flutter로 바꾸면서 지웠다.
+- 시험 코드는 `test/`(`main`으로 돌린다: `davinci.server.GameStateTest` 규칙, `davinci.ChatTest` 소켓·채팅, `davinci.GameServerTest` 방·게임·관전·다시 연결)와 `flutter_client/test/`, `flutter_client/integration_test/`에 있다. `ConsolePlay`, `Bots`는 사람이 직접 쓰는 도구다.
 
 ## Java 버전
 
@@ -24,11 +28,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 명령줄에서 빌드하고 실행하는 방법(Git Bash 기준):
 
 ```bash
-javac --release 21 -encoding UTF-8 -d bin $(find src -name "*.java")
-java -cp bin <메인 클래스의 전체 이름>
+javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer      # 서버 (기본 포트 30000)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest   # 규칙 시험 (실패 시 종료 코드 1)
+java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·채팅 시험
+java -Dstdout.encoding=UTF-8 -cp bin davinci.GameServerTest         # 방·게임·관전·다시 연결 시험
 ```
 
-서버를 먼저 띄운 뒤 클라이언트를 여러 개 실행해서 시험한다. 클라이언트는 서버 IP와 포트로 접속한다.
+레포 최상위에서 실행한다. 서버를 먼저 띄운 뒤 클라이언트(`flutter_client/`, 아래 Flutter 참고)를 여러 개 실행해서 시험한다. PR을 올리기 전에 서버 시험 세 개와 `flutter test`가 모두 통과해야 한다.
 
 ## 패키지 구조
 
@@ -42,6 +49,36 @@ java -cp bin <메인 클래스의 전체 이름>
 
 - 프로토콜 메시지는 서버의 `davinci.common.Proto`와 클라이언트의 `flutter_client/lib/protocol/proto.dart` 두 곳에 같은 이름으로 정의한다. 메시지 형식을 바꿀 때는 양쪽과 docs/PROTOCOL.md를 함께 고친다.
 - 게임 규칙 판정(정렬, 추리 판정, 탈락)은 서버의 게임 상태 클래스에 두고, 소켓 코드와 섞지 않는다.
+
+## 설계 패턴 (기능을 쉽게 붙이기 위한 규칙)
+
+새 기능은 **기존 코드를 고치기보다 정해진 자리에 더하는** 방식으로 붙인다. 지금 코드에 이미 있는 구조를 그대로 따른다.
+
+### 서버: 명령어 등록 (커맨드 패턴)
+
+- 새 명령어는 `hub.on(Proto.명령어, (u, m) -> …)`로 등록한다. `Hub.onMessage`에 `if`나 `switch`를 늘리지 않는다.
+- 등록은 기능 묶음마다 등록 클래스 하나에 모은다(예: 방·대기실은 `RoomHandlers`, 게임 진행은 `GameHandlers`). `Hub` 생성자는 `GameHandlers.register` 한 줄만 부르므로, 새 묶음은 `GameHandlers.register` 안에서 부른다.
+- 핸들러는 메시지를 해석하고 결과를 보내는 일만 한다. 규칙 판정과 방 상태 변경은 각각 `GameState`, 방 클래스의 메서드에 둔다.
+- 나간 사람 정리처럼 여러 기능이 알아야 하는 일은 `hub.onLeave(…)` 같은 리스너로 받는다. 다른 기능의 클래스를 직접 고치지 않는다.
+
+### 서버: 게임 규칙 (상태 + 이벤트)
+
+- `GameState`는 지금 단계(`Phase`)로 받을 수 있는 요청을 정한다. 새 규칙(예: 조커)은 `Phase` 값, `GameState` 메서드, `GameEvent` 레코드를 **추가**해서 붙인다.
+- 요청 처리 결과는 `GameEvent`로 돌려주고, `GameEvent` → 프로토콜 메시지 변환은 한 곳에서만 한다. 이 변환은 `sealed interface`에 대한 `switch` 패턴 매칭으로 써서, 이벤트 종류를 새로 추가했을 때 빠진 곳을 컴파일러가 잡게 한다(`default`를 두지 않는다).
+- 사람마다 다른 `STATE`는 `stateFor(받는사람)` 한 곳에서만 만든다. 정보 은닉 검사를 여러 곳에 흩어 놓지 않는다.
+
+### 클라이언트: 메시지 처리와 화면 (옵저버)
+
+- 받은 메시지는 `AppState.onLine` 한 곳에서 상태로 바꾸고, 화면은 `AppState`(ChangeNotifier)를 지켜보다가 다시 그린다. 화면끼리 직접 부르지 않고, 화면 전환은 `AppState.screen`과 `AppShell`이 맡는다.
+- 명령어가 늘어 `onLine`의 `switch`가 너무 커지면 기능 묶음(대기실·게임·관전 등)별 처리 함수로 나눈다.
+- 화면은 서버가 보낸 상태를 그리기만 한다. 규칙 계산이 필요한 화면 기능(추리 노트 등)은 화면 코드와 분리된 클래스로 만든다(예: `ui/table/deduction.dart`).
+
+### 공통
+
+- 타일 수, 인원, 시작 타일 수, 제한시간, 포트, 글자 수 제한 같은 값은 상수로 한 곳에 둔다. 같은 숫자를 여러 파일에 쓰지 않는다.
+- 클래스 하나가 여러 기능을 떠안지 않게 한다. 한 클래스가 서로 다른 이슈 두 개 이상의 일을 하게 되면 나눈다.
+- **미리 만들지 않는다.** 구현이 하나뿐인 인터페이스, 쓰이지 않는 추상 클래스, 쓰이지 않는 확장 지점은 만들지 않는다. 같은 모양의 코드가 두 번째로 필요해질 때 공통 구조로 뽑는다.
+- 설계를 바꾸거나 새 패턴을 들일 때는 PR 본문의 "정한 것과 이유"에 적는다.
 
 ## Flutter (클라이언트)
 
