@@ -12,11 +12,7 @@ import davinci.common.Msg;
 import davinci.common.Proto;
 import davinci.server.GameServer;
 
-/**
- * 화면 없이 소켓으로 서버에 붙어서 검사한다.
- * 2주차: 닉네임 등록·거절, 채팅 전달, 입장·퇴장, 순서.  3주차: 귓속말, 도배 방지, 클라이언트 보내기 스레드.
- *   실행: java -cp bin davinci.ChatTest
- */
+/** 화면 없이 소켓으로 서버에 붙어서 검사한다. */
 public final class ChatTest {
     private static int pass, fail;
 
@@ -61,7 +57,7 @@ public final class ChatTest {
             return Msg.parse("__TIMEOUT");
         }
 
-        /** ms 동안 cmd가 오지 않으면 true (오면 안 되는 사람에게 안 갔는지 확인) */
+        /** ms 동안 cmd가 오지 않으면 true */
         boolean none(String cmd, long ms) throws InterruptedException {
             long end = System.currentTimeMillis() + ms;
             while (System.currentTimeMillis() < end) {

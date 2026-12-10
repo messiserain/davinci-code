@@ -14,7 +14,7 @@ public final class Msg {
     }
 
     public static Msg parse(String line) {
-        // -1: 끝에 빈 값이 와도(예: 비밀번호를 비운 경우) 값의 개수가 줄지 않게 한다
+        // -1: 끝에 빈 값이 와도 값의 개수가 줄지 않게
         String[] parts = line.split(String.valueOf(Proto.FS), -1);
         String[] f = new String[parts.length - 1];
         System.arraycopy(parts, 1, f, 0, f.length);

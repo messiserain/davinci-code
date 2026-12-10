@@ -1,9 +1,4 @@
-// 서버와의 실제 TCP 연결 (dart:io Socket).
-//
-// 자바 클라이언트는 읽기 스레드를 따로 만들어 readUTF로 기다렸는데, Dart는 스레드 대신 이벤트 루프를 쓴다.
-// socket.listen에 함수를 걸어 두면, 바이트가 도착할 때마다 그 함수가 화면과 같은 흐름에서 불린다.
-// 기다리는 동안 화면을 막지 않으므로 Swing의 invokeLater 같은 것이 필요 없다.
-// 보내기도 socket.add가 바로 돌아오고 실제 전송은 뒤에서 이루어진다 (자바의 쓰기 큐 + 쓰기 스레드 역할).
+// 서버와의 실제 TCP 연결.
 import 'dart:async';
 import 'dart:io';
 
@@ -48,7 +43,7 @@ class NetLink implements Link {
     _socket.add(writeUtf(line));
   }
 
-  /// 보낼 것을 다 보낸 뒤 닫는다 (보내자마자 창을 닫아도 마지막 메시지가 간다).
+  /// 보낼 것을 다 보낸 뒤 닫는다.
   @override
   void close() {
     if (_closed) return;

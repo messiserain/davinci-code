@@ -10,7 +10,7 @@ import 'theme.dart';
 
 const _gold = [Color(0xFFFFF6C2), Color(0xFFFFD447), Color(0xFFF09A1E)];
 
-/// 금색으로 빛나는 굵은 글자 (순위·숫자)
+/// 금색으로 빛나는 굵은 글자
 class GoldText extends StatelessWidget {
   final String text;
   final double size;
@@ -59,7 +59,7 @@ class PortraitFrame extends StatelessWidget {
   final Color color; // 테두리 색
   final bool glow;
   final bool dim;
-  final String? badge; // 왼쪽 아래 작은 동그라미 글자 (예: 나)
+  final String? badge; // 왼쪽 아래 작은 동그라미 글자
   final bool editable;
 
   const PortraitFrame({
@@ -142,11 +142,10 @@ class PortraitFrame extends StatelessWidget {
 }
 
 /// 게임판 귀퉁이의 플레이어 카드: 액자 얼굴 + 비스듬한 남색 판(이름, 큰 숫자, 남은 시간 막대).
-/// mirrored면 얼굴이 오른쪽에 오고 판이 왼쪽으로 뻗는다 (오른쪽 귀퉁이용).
 class ProfileCard extends StatelessWidget {
   final int avatar;
   final String name;
-  final String tag; // 차례 번호 (1P …)
+  final String tag; // 차례 번호
   final Color color; // 자리 색
   final bool mirrored;
   final bool turn;
@@ -405,9 +404,9 @@ class _PanelPainter extends CustomPainter {
   bool shouldRepaint(_PanelPainter old) => old.mirrored != mirrored || old.turn != turn;
 }
 
-// ==================================================================== 캐릭터 선택 창
+// 캐릭터 선택 창
 
-/// 캐릭터 선택 창을 띄운다. [선택]을 누르면 app.changeAvatar (접속 중이면 서버에 AVATAR를 보낸다).
+/// 캐릭터 선택 창을 띄운다. [선택]을 누르면 app.changeAvatar.
 Future<void> showCharacterPicker(BuildContext context, AppState app) =>
     showDialog(context: context, barrierColor: const Color(0x99000000), builder: (_) => CharacterPicker(app: app));
 
