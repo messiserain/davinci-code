@@ -47,7 +47,7 @@ final class Hub {
         on(Proto.WHISPER, (u, m) -> whisper(u, m.s(0), m.s(1)));
         on(Proto.HELLO, (u, m) -> u.send(error("ALREADY", "이미 접속해 있어요.")));
         on(Proto.AVATAR, (u, m) -> avatar(u, m.i(0, -1)));
-        // 게임 담당 명령어는 GameHandlers에서 등록한다
+        // 방·게임 담당 명령어는 GameHandlers에서 등록한다 (대기실과 방은 그 안의 RoomHandlers)
         new GameHandlers(this, server).register();
     }
 
@@ -152,7 +152,7 @@ final class Hub {
 
     /**
      * 다시 접속한 사람을 예전 User에 붙인다. 서버가 아직 끊긴 줄 모르는 예전 연결이 있으면 닫는다.
-     * 방에 있었으면 GameHandlers가 방 정보와 게임 상태를 다시 보낸다.
+     * 방에 있었으면 RoomHandlers가 방 정보와 게임 상태를 다시 보낸다.
      */
     private void resume(Connection c, User u) {
         Connection prev = u.conn;
