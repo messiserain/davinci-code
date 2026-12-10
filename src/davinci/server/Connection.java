@@ -6,17 +6,13 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.LinkedBlockingQueue;
 
-/**
- * 클라이언트 1명과의 연결 (수업 코드의 UserService).
- * UserService는 스레드 하나가 읽기와 쓰기를 모두 했는데, 여기서는 두 스레드로 나눴다.
- *  - 읽기 스레드: readUTF로 받은 줄을 게임 로직 스레드에 넘긴다.
- *  - 쓰기 스레드: 보낼 줄을 큐(outbox)에서 꺼내 writeUTF로 보낸다.
- * 로직 스레드는 큐에 넣기만 하므로, 네트워크가 느린 한 명 때문에 다른 사람에게 보내는 것이 멈추지 않는다.
- */
+/** 클라이언트 1명과의 연결. */
 final class Connection {
-    private static final String CLOSE = new String("\u0000close"); // 쓰기 스레드를 끝내는 신호 (내용이 아니라 객체로 비교)
+    private static final String CLOSE = new String("\u0000close"); // 쓰기 스레드를 끝내는 신호
+    private static final int OUTBOX_MAX = 10_000; // 받지 않고 쌓이기만 하면 끊는다
 
     private final Socket socket;
     private final DataInputStream in;
@@ -33,6 +29,8 @@ final class Connection {
         this.server = server;
         this.hub = hub;
         this.remote = socket.getInetAddress().getHostAddress() + ":" + socket.getPort();
+        socket.setTcpNoDelay(true); // 짧은 메시지를 모아 두지 않고 바로 보낸다
+        socket.setSoTimeout(server.idleMs()); // 이 시간 동안 아무것도 안 오면(PING도 없으면) 끊긴 것으로 본다
         this.in = new DataInputStream(new BufferedInputStream(socket.getInputStream()));
         this.out = new DataOutputStream(new BufferedOutputStream(socket.getOutputStream()));
     }
@@ -53,10 +51,13 @@ final class Connection {
                 String line = in.readUTF(); // 2바이트 길이 + UTF-8: 한 메시지를 다 받을 때까지 기다린다
                 server.post(() -> hub.onMessage(this, line));
             }
+        } catch (SocketTimeoutException e) {
+            server.log("응답 없음: " + remote + " (" + server.idleMs() / 1000 + "초)");
         } catch (IOException e) {
             // 상대가 정상 종료(EOF)하거나 갑자기 끊긴(연결 리셋) 경우 모두 여기로 온다
         }
         close();
+        server.closed();
         server.post(() -> hub.onDisconnect(this));
     }
 
@@ -75,9 +76,15 @@ final class Connection {
         closeSocket();
     }
 
-    /** 보낼 줄을 큐에 넣는다 (게임 로직 스레드에서 부른다). */
+    /** 보낼 줄을 큐에 넣는다. */
     void send(String line) {
-        if (!closed) outbox.offer(line);
+        if (closed) return;
+        if (outbox.size() >= OUTBOX_MAX) {
+            server.log("보낼 것이 너무 많이 쌓여서 끊어요: " + remote);
+            close();
+            return;
+        }
+        outbox.offer(line);
     }
 
     void close() {

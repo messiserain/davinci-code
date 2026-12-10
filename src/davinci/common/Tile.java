@@ -1,13 +1,12 @@
 package davinci.common;
 
-/**
- * 타일 하나. 색과 숫자는 처음부터 정해져 있고, 공개 여부만 바뀐다.
- * 같은 색·숫자의 타일은 한 개뿐이므로 타일끼리는 객체 자체로 구분한다.
- */
+/** 타일 하나. 색과 숫자는 처음부터 정해져 있고, 공개 여부만 바뀐다. */
 public final class Tile implements Comparable<Tile> {
 
     public static final int MIN_NUMBER = 0;
     public static final int MAX_NUMBER = 11;
+    /** 조커의 숫자 자리 값. 조커는 숫자가 없고 주인이 고른 자리에 놓인다. */
+    public static final int JOKER = -1;
 
     /** 타일 색. 숫자가 같으면 검정이 왼쪽에 온다(선언 순서). */
     public enum Color {
@@ -37,7 +36,7 @@ public final class Tile implements Comparable<Tile> {
 
     public Tile(Color color, int number) {
         if (color == null) throw new IllegalArgumentException("색이 없습니다.");
-        if (number < MIN_NUMBER || number > MAX_NUMBER) {
+        if (number != JOKER && (number < MIN_NUMBER || number > MAX_NUMBER)) {
             throw new IllegalArgumentException("타일 숫자는 0~11입니다: " + number);
         }
         this.color = color;
@@ -50,6 +49,10 @@ public final class Tile implements Comparable<Tile> {
 
     public int number() {
         return number;
+    }
+
+    public boolean isJoker() {
+        return number == JOKER;
     }
 
     public boolean isRevealed() {
@@ -67,18 +70,14 @@ public final class Tile implements Comparable<Tile> {
         return color.compareTo(o.color);
     }
 
-    /**
-     * 프로토콜의 타일 표기. 예: {@code B5}, {@code W11*}, {@code B?}.
-     *
-     * @param knowNumber 받는 사람이 이 타일의 숫자를 알아도 되면 true.
-     *                   공개된 타일은 이 값과 상관없이 숫자를 넣는다.
-     */
+    /** 프로토콜의 타일 표기. 예: B5, W11*, B?, 조커는 BJ, WJ*. */
     public String code(boolean knowNumber) {
         StringBuilder sb = new StringBuilder(4).append(color.code);
+        String face = isJoker() ? "J" : String.valueOf(number);
         if (revealed) {
-            sb.append(number).append('*');
+            sb.append(face).append('*');
         } else if (knowNumber) {
-            sb.append(number);
+            sb.append(face);
         } else {
             sb.append('?');
         }
