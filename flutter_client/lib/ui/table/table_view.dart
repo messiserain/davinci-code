@@ -1,15 +1,4 @@
-// 게임판: 2·3·4인에 따라 자리를 나눠 그린다. (참고: 넷마블 마작 화면 배치)
-//
-//  자리 정하기
-//   - 나는 항상 아래. 다른 사람은 차례 순서대로 반시계 방향(오른쪽 → 위 → 왼쪽)에 앉는다.
-//     2인: 아래·위   3인: 아래·오른쪽·위   4인: 아래·오른쪽·위·왼쪽
-//   - 프로필 카드(캐릭터 얼굴·이름·숨은 타일 수)는 네 귀퉁이에 두고, 각 사람의 타일 줄은 자기 카드 쪽 테이블 가장자리에 붙인다.
-//     (나는 왼쪽 아래, 오른쪽 사람은 오른쪽 아래, 위 사람은 오른쪽 위, 왼쪽 사람은 왼쪽 위)
-//     그래서 2인은 카드가 대각선(왼쪽 아래 ↔ 오른쪽 위)에 오고, 4인에서도 남의 줄이 내 카드 옆에 붙지 않는다.
-//   - 읽기 쉽게 숫자 순서는 모두 같은 방향: 가로 줄은 왼쪽에서 오른쪽, 세로 줄은 위에서 아래로 작은 수부터.
-//   - 줄 뒤에는 카드의 차례 번호와 같은 색 받침을 깔아 누구 줄인지 보이게 한다.
-//   - 옆자리(왼쪽·오른쪽) 타일은 가로로 눕힌 모양이지만 숫자는 바로 서 있어서 고개를 돌리지 않고 읽을 수 있다.
-//  가운데 판: 뒤집어 흩어 놓은 남은 타일(눌러서 뽑기), 이번에 뽑은 타일, 숫자 판(타일 24개를 늘어놓은 판), 숫자 버튼.
+// 게임판: 2·3·4인에 따라 자리를 나눠 그린다.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -18,6 +7,7 @@ import '../../app_state.dart';
 import '../../protocol/models.dart';
 import '../profile.dart';
 import '../theme.dart';
+import 'deduction.dart';
 import 'tile_widget.dart';
 
 enum Side { bottom, right, top, left }
@@ -29,10 +19,10 @@ List<Side> sidesFor(int count) => switch (count) {
   _ => const [Side.bottom, Side.right, Side.top, Side.left],
 };
 
-/// 자리 하나에 앉은 사람 (대기 중 빈자리는 member가 null)
+/// 자리 하나에 앉은 사람
 class Seat {
   final Side side;
-  final int order; // 나부터 셌을 때 몇 번째인지 (캐릭터 색)
+  final int order; // 나부터 셌을 때 몇 번째인지
   final Member? member;
   const Seat(this.side, this.order, this.member);
 }
@@ -60,13 +50,13 @@ class TableView extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, c) {
         final w = c.maxWidth;
-        // 귀퉁이: 가로로 긴 프로필 카드가 들어가는 칸 (cw × ch). 타일 줄은 그 사이에 놓인다.
+        // 귀퉁이: 가로로 긴 프로필 카드가 들어가는 칸. 타일 줄은 그 사이에 놓인다.
         final cw = (w * 0.2).clamp(168.0, 220.0);
         const ch = 104.0;
         const rowBottom = 92.0, rowTop = 72.0, colSide = 64.0;
 
         final children = <Widget>[
-          // 바깥 띠 (밝은 청회색)
+          // 바깥 띠
           Positioned.fill(
             child: Container(
               decoration: BoxDecoration(
@@ -79,7 +69,7 @@ class TableView extends StatelessWidget {
               ),
             ),
           ),
-          // 가운데 판 (무늬)
+          // 가운데 판
           Positioned(
             left: colSide + 22,
             right: colSide + 22,
@@ -133,22 +123,28 @@ class TableView extends StatelessWidget {
     );
   }
 
-  // ---------------------------------------------------------------- 타일 줄
+  // 타일 줄
 
   static const _rackPad = 4.0, _rackBorder = 1.5;
-  static const _rackInset = _rackPad + _rackBorder; // 받침 안쪽 여백 + 테두리 (Container는 테두리 두께도 안쪽으로 뺀다)
+  static const _rackInset = _rackPad + _rackBorder; // 받침 안쪽 여백 + 테두리
 
-  /// 위·아래 줄: 순서는 왼쪽부터 작은 수. 줄은 주인 카드 쪽에 붙인다
-  /// (아래 줄은 카드가 왼쪽 아래라 왼쪽에, 위 줄은 카드가 오른쪽 위라 오른쪽에).
+  /// 위·아래 줄: 순서는 왼쪽부터 작은 수. 줄은 주인 카드 쪽에 붙인다.
+  /// 내가 조커를 놓을 차례면 타일 사이사이와 양 끝에 놓을 자리를 끼운다.
   Widget _row(Seat s, SeatState st, double maxW, {required bool top}) {
     return LayoutBuilder(
       builder: (context, c) {
         final n = st.tiles.length;
-        const gap = 3.0;
-        final room = c.maxWidth - _rackInset * 2;
-        final tw = n == 0 ? maxW : ((room - gap * (n - 1)) / n).clamp(18.0, maxW);
+        const gap = 3.0, slotRatio = 0.45;
+        final placing = st.id == app.myId && app.myTurn && app.game!.phase == 'JOKER';
+        final slots = placing ? n + 1 : 0;
+        final room = c.maxWidth - _rackInset * 2 - gap * (n + slots - 1);
+        final tw = n == 0 ? maxW : (room / (n + slotRatio * slots)).clamp(14.0, maxW);
         final th = tw * 1.42;
-        final tiles = [for (var i = 0; i < n; i++) _tile(s, st, i, tw, th)];
+        final items = <Widget>[];
+        for (var i = 0; i <= n; i++) {
+          if (placing) items.add(_jokerSlot(i, tw * slotRatio, th));
+          if (i < n) items.add(_tile(s, st, i, tw, th));
+        }
         return Align(
           alignment: top ? Alignment.topRight : Alignment.bottomLeft,
           child: _rack(
@@ -156,7 +152,7 @@ class TableView extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: top ? CrossAxisAlignment.start : CrossAxisAlignment.end,
-              children: _spaced(tiles, gap, true),
+              children: _spaced(items, gap, true),
             ),
           ),
         );
@@ -164,8 +160,29 @@ class TableView extends StatelessWidget {
     );
   }
 
-  /// 왼쪽·오른쪽 줄 (타일을 가로로 눕힘): 순서는 위부터 작은 수. 줄은 주인 카드 쪽에 붙인다
-  /// (왼쪽 사람은 카드가 왼쪽 위라 위에, 오른쪽 사람은 카드가 오른쪽 아래라 아래에).
+  /// 조커를 놓을 자리 하나. 누르면 그 자리번호로 JOKER를 보낸다.
+  Widget _jokerSlot(int index, double w, double h) => MouseRegion(
+    cursor: SystemMouseCursors.click,
+    child: GestureDetector(
+      key: ValueKey('joker-slot-$index'),
+      onTap: () => app.placeJoker(index),
+      child: Container(
+        width: w,
+        height: h,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: const Color(0x66FFC83A),
+          borderRadius: BorderRadius.circular(4),
+          border: Border.all(color: const Color(0xFFE09A1E), width: 1.5),
+        ),
+        child: FittedBox(
+          child: Text('▼', style: txt(14, bold: true, color: const Color(0xFF8A5A00))),
+        ),
+      ),
+    ),
+  );
+
+  /// 왼쪽·오른쪽 줄: 순서는 위부터 작은 수. 줄은 주인 카드 쪽에 붙인다
   Widget _column(Seat s, SeatState st, {required bool right}) {
     return LayoutBuilder(
       builder: (context, c) {
@@ -199,7 +216,7 @@ class TableView extends StatelessWidget {
 
   Widget _tile(Seat s, SeatState st, int i, double w, double h) {
     final t = st.tiles[i];
-    final mine = s.side == Side.bottom;
+    final mine = st.id == app.myId;
     final game = app.game!;
     bool clickable;
     if (mine) {
@@ -207,7 +224,7 @@ class TableView extends StatelessWidget {
     } else {
       clickable = app.myTurn && (game.phase == 'GUESS' || game.phase == 'CONTINUE') && st.alive && !t.revealed;
     }
-    return TileWidget(
+    Widget tile = TileWidget(
       key: ValueKey('tile-${st.id}-$i'),
       tile: t,
       width: w,
@@ -216,6 +233,19 @@ class TableView extends StatelessWidget {
       selected: app.targetId == st.id && app.targetIndex == i,
       clickable: clickable,
       onTap: clickable ? () => mine ? app.revealMine(i) : app.selectTarget(st.id, i) : null,
+    );
+    if (app.fxPlayer == st.id && app.fxIndex == i) {
+      tile = PopIn(key: ValueKey('fx-${app.fxSeq}'), glow: true, from: 0.75, child: tile);
+    }
+    // 추리 노트: 남의 숨은 타일에 마우스를 올리면 올 수 있는 숫자를 보여 준다
+    final note = mine || game.over || !app.noteOn
+        ? null
+        : candidatesFor(game, st.id, i, jokers: app.room?.jokers ?? false);
+    if (note == null) return tile;
+    return Tooltip(
+      message: '추리 노트 (${t.colorName}): ${note.summary}',
+      waitDuration: const Duration(milliseconds: 250),
+      child: tile,
     );
   }
 
@@ -228,7 +258,7 @@ class TableView extends StatelessWidget {
     return out;
   }
 
-  // ---------------------------------------------------------------- 귀퉁이 프로필 카드
+  // 귀퉁이 프로필 카드
 
   Widget _cornerCard(BuildContext context, Seat s, double width) {
     // 오른쪽 귀퉁이(오른쪽 사람, 위 사람)는 얼굴이 오른쪽에 오게 뒤집는다
@@ -273,7 +303,11 @@ class TableView extends StatelessWidget {
       } else {
         label = '숨은 타일';
         stat = '$hidden';
-        status = turn ? '지금 차례!' : '공개 ${st.tiles.length - hidden}개';
+        status = app.room?.member(m.id)?.away == true
+            ? '연결 끊김, 기다리는 중'
+            : turn
+            ? '지금 차례!'
+            : '공개 ${st.tiles.length - hidden}개';
       }
     } else if (app.room?.hostId == m.id) {
       label = '상태';
@@ -307,7 +341,7 @@ class TableView extends StatelessWidget {
   }
 }
 
-/// 가운데 판의 구름 무늬 (참고 화면의 바탕 무늬 느낌)
+/// 가운데 판의 구름 무늬
 class _CloudPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -347,16 +381,27 @@ class _Center extends StatelessWidget {
       children: [
         SizedBox(
           height: 24,
-          child: app.banner.isEmpty
-              ? null
-              : Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Palette.navy,
-                    border: Border.all(color: Colors.white70),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            transitionBuilder: (child, a) => FadeTransition(
+              opacity: a,
+              child: SlideTransition(
+                position: Tween(begin: const Offset(0, -0.4), end: Offset.zero).animate(a),
+                child: child,
+              ),
+            ),
+            child: app.banner.isEmpty
+                ? const SizedBox(key: ValueKey('no-banner'))
+                : Container(
+                    key: ValueKey(app.banner),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Palette.navy,
+                      border: Border.all(color: Colors.white70),
+                    ),
+                    child: Text(app.banner, style: txt(13, bold: true, color: Palette.turn)),
                   ),
-                  child: Text(app.banner, style: txt(13, bold: true, color: Palette.turn)),
-                ),
+          ),
         ),
         const SizedBox(height: 4),
         Expanded(
@@ -376,7 +421,7 @@ class _Center extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        const _NumberBoard(),
+        _NumberBoard(jokers: app.room?.jokers ?? false),
         const SizedBox(height: 6),
         _ActionBar(app: app),
       ],
@@ -386,6 +431,32 @@ class _Center extends StatelessWidget {
   Widget _waiting(BuildContext context) {
     final room = app.room;
     if (room == null) return const SizedBox();
+    if (app.watching) {
+      return Center(
+        child: RetroWindow(
+          title: '관전 중 - ${room.title}',
+          width: 330,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('인원 ${room.members.length} / ${room.max}명', style: txt(12)),
+              const SizedBox(height: 6),
+              Text('게임이 시작되면 여기서 함께 볼 수 있어요.', style: txt(12, color: Palette.notice)),
+              Text('숨은 타일은 공개된 것만 숫자가 보여요.', style: txt(12, color: Palette.notice)),
+              const SizedBox(height: 12),
+              RetroButton(
+                app.canJoin ? '참가하기' : '자리가 나면 참가할 수 있어요',
+                key: const ValueKey('join'),
+                primary: app.canJoin,
+                height: 30,
+                width: app.canJoin ? 150 : 230,
+                onPressed: app.canJoin ? app.joinGame : null,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final me = room.member(app.myId);
     final others = room.members.where((m) => m.id != room.hostId);
     final allReady = room.members.length >= 2 && others.every((m) => m.ready);
@@ -403,6 +474,7 @@ class _Center extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text('※ 2·3인은 4개씩, 4인은 3개씩 받아요 (지금 인원이면 $each개)', style: txt(12, color: Palette.notice)),
+            if (room.jokers) Text('※ 조커 2개가 더미에 섞여요.', style: txt(12, color: Palette.notice)),
             const SizedBox(height: 12),
             if (app.isHost)
               RetroButton(
@@ -434,7 +506,6 @@ Widget _tag(String text) => Container(
 );
 
 /// 가운데 더미: 실제 보드게임처럼 남은 타일을 뒤집어 흩어 놓는다. 아무 타일이나 누르면 그 색으로 한 장 뽑는다.
-/// (어느 숫자가 오는지는 서버가 정한다. 화면의 자리·기울기는 꾸밈이고, 매번 같은 값이라 화면이 흔들리지 않는다.)
 class _TileSpread extends StatelessWidget {
   final int black;
   final int white;
@@ -442,14 +513,14 @@ class _TileSpread extends StatelessWidget {
   final void Function(bool black) onDraw;
   const _TileSpread({required this.black, required this.white, required this.canDraw, required this.onDraw});
 
-  static const _cols = 8, _rows = 3;
+  static const _cols = 9, _rows = 3;
 
-  /// 24자리: 흔들림(dx, dy), 기울기(rot), 색, 사라지는 순서(order)
+  /// 26자리(조커 포함): 흔들림(dx, dy), 기울기(rot), 색, 사라지는 순서(order)
   static final List<({double dx, double dy, double rot, bool black, double order})> _slots = () {
     final r = math.Random(1128);
-    final colors = [for (var i = 0; i < 24; i++) i.isEven]..shuffle(r);
+    final colors = [for (var i = 0; i < 26; i++) i.isEven]..shuffle(r);
     return [
-      for (var i = 0; i < 24; i++)
+      for (var i = 0; i < 26; i++)
         (
           dx: r.nextDouble() * 2 - 1,
           dy: r.nextDouble() * 2 - 1,
@@ -460,12 +531,12 @@ class _TileSpread extends StatelessWidget {
     ];
   }();
 
-  /// 색마다 남은 개수만큼 자리를 고른다 (사라지는 순서가 정해져 있어서 한 장씩 빠져 보인다)
+  /// 색마다 남은 개수만큼 자리를 고른다
   Set<int> _visible() {
     final out = <int>{};
     for (final b in [true, false]) {
       final idx = [
-        for (var i = 0; i < 24; i++)
+        for (var i = 0; i < 26; i++)
           if (_slots[i].black == b) i,
       ]..sort((x, y) => _slots[x].order.compareTo(_slots[y].order));
       out.addAll(idx.take(b ? black : white));
@@ -486,7 +557,7 @@ class _TileSpread extends StatelessWidget {
               final shown = _visible();
               var keyB = false, keyW = false;
               final tiles = <Widget>[];
-              for (var i = 0; i < 24; i++) {
+              for (var i = 0; i < 26; i++) {
                 if (!shown.contains(i)) continue;
                 final sl = _slots[i];
                 final x = (i % _cols + 0.5) * cw + sl.dx * (cw - tw) * 0.25;
@@ -603,7 +674,7 @@ class _SpreadTileState extends State<_SpreadTile> {
   }
 }
 
-/// 이번 차례에 뽑은 타일 자리 (비어 있으면 물음표)
+/// 이번 차례에 뽑은 타일 자리
 class _DrawnSlot extends StatelessWidget {
   final TileView? tile;
   final bool mine;
@@ -628,7 +699,10 @@ class _DrawnSlot extends StatelessWidget {
             ),
             child: tile == null
                 ? const Icon(Icons.help_outline, color: Color(0x885E7C9A), size: 28)
-                : TileWidget(tile: tile!, width: 46, height: 66, mine: mine),
+                : PopIn(
+                    key: ValueKey('drawn-${tile!.black}-${tile!.number}'),
+                    child: TileWidget(tile: tile!, width: 46, height: 66, mine: mine),
+                  ),
           ),
           const SizedBox(height: 4),
           FittedBox(fit: BoxFit.scaleDown, child: _tag(label)),
@@ -638,10 +712,10 @@ class _DrawnSlot extends StatelessWidget {
   }
 }
 
-/// 숫자 판: 게임에 쓰는 타일 24개(검정·흰색 0~11)를 늘어놓은 판.
-/// 추리는 플레이어가 직접 하도록, 어떤 숫자가 나왔는지 같은 표시는 하지 않는다.
+/// 숫자 판: 게임에 쓰는 타일(검정·흰색 0~11, 조커 방이면 J까지)을 늘어놓은 판.
 class _NumberBoard extends StatelessWidget {
-  const _NumberBoard();
+  final bool jokers;
+  const _NumberBoard({required this.jokers});
 
   @override
   Widget build(BuildContext context) {
@@ -654,7 +728,8 @@ class _NumberBoard extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, box) {
-          final w = ((box.maxWidth - 36) / 12 - 3).clamp(14.0, 34.0);
+          final count = jokers ? 13 : 12;
+          final w = ((box.maxWidth - 36) / count - 3).clamp(14.0, 34.0);
           final h = (w * 0.9).clamp(16.0, 24.0);
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -665,7 +740,7 @@ class _NumberBoard extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(width: 36, child: Text(black ? '검정' : '흰색', style: txt(11, bold: true))),
-                      for (var n = 0; n <= 11; n++)
+                      for (var n = 0; n < count; n++)
                         Padding(
                           padding: const EdgeInsets.only(right: 3),
                           child: Container(
@@ -678,8 +753,12 @@ class _NumberBoard extends StatelessWidget {
                               border: Border.all(color: const Color(0xFF3B3F45)),
                             ),
                             child: Text(
-                              '$n',
-                              style: txt(h * 0.55, bold: true, color: black ? Colors.white : Palette.ink),
+                              n == 12 ? 'J' : '$n',
+                              style: txt(
+                                h * 0.55,
+                                bold: true,
+                                color: n == 12 ? jokerColor(black) : (black ? Colors.white : Palette.ink),
+                              ),
                             ),
                           ),
                         ),
@@ -694,7 +773,7 @@ class _NumberBoard extends StatelessWidget {
   }
 }
 
-/// 내 줄 바로 위의 안내와 숫자 버튼 (참고 화면의 ④ 버튼 자리)
+/// 내 줄 바로 위의 안내와 숫자 버튼
 class _ActionBar extends StatelessWidget {
   final AppState app;
   const _ActionBar({required this.app});
@@ -709,11 +788,14 @@ class _ActionBar extends StatelessWidget {
       text = '게임이 끝났습니다.';
     } else if (!app.myTurn) {
       text =
-          '${app.nameOf(game.turnId)}님 차례입니다. ${switch (phase) {
+          '${app.watching ? '관전 중 · ' : ''}${app.nameOf(game.turnId)}님 차례입니다. ${switch (phase) {
             'DRAW' => '(타일을 뽑는 중)',
+            'JOKER' => '(조커를 놓을 자리를 고르는 중)',
             'REVEAL_SELF' => '(자기 타일을 공개하는 중)',
             _ => '(추리하는 중)',
           }}';
+    } else if (phase == 'JOKER') {
+      text = '조커를 뽑았어요! 내 줄에서 조커를 놓을 자리(▼)를 누르세요.';
     } else if (phase == 'DRAW') {
       text = '내 차례! 가운데에서 검정이나 흰색 타일을 하나 눌러 가져오세요.';
     } else if (phase == 'REVEAL_SELF') {
@@ -725,6 +807,11 @@ class _ActionBar extends StatelessWidget {
           ? (stop ? '맞혔습니다! 더 추리하려면 상대 타일을 고르고, 아니면 [멈추기]' : '추리할 상대의 숨은 타일을 누르세요.')
           : '${app.nameOf(app.targetId!)}님의 작은 쪽에서 ${app.targetIndex! + 1}번째 타일: 숫자를 고르세요.';
     }
+    // 고른 타일의 추리 노트: 올 수 없는 숫자 버튼은 흐리게
+    final note = numbers && app.noteOn && app.targetId != null
+        ? candidatesFor(game, app.targetId!, app.targetIndex!, jokers: app.room?.jokers ?? false)
+        : null;
+    if (note != null) text += ' (추리 노트: ${note.count}가지)';
     final secs = app.secondsLeft;
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
@@ -745,6 +832,17 @@ class _ActionBar extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text('남은 $secs초', style: txt(12, bold: true, color: secs <= 5 ? Palette.revealed : Palette.notice)),
               ],
+              if (numbers) ...[
+                const SizedBox(width: 8),
+                RetroButton(
+                  app.noteOn ? '노트 켬' : '노트 끔',
+                  key: const ValueKey('note'),
+                  width: 58,
+                  height: 20,
+                  fontSize: 11,
+                  onPressed: app.toggleNote,
+                ),
+              ],
             ],
           ),
           if (numbers) ...[
@@ -761,7 +859,18 @@ class _ActionBar extends StatelessWidget {
                     width: 32,
                     height: 26,
                     fontSize: 13,
+                    faded: note != null && !note.allows(n),
                     onPressed: app.targetId == null ? null : () => app.guess(n),
+                  ),
+                if (app.room?.jokers == true)
+                  RetroButton(
+                    '조커',
+                    key: const ValueKey('num-J'),
+                    width: 48,
+                    height: 26,
+                    fontSize: 13,
+                    faded: note != null && !note.joker,
+                    onPressed: app.targetId == null ? null : () => app.guess(AppState.jokerGuess),
                   ),
                 if (stop)
                   RetroButton(
