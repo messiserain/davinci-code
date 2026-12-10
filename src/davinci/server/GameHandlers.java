@@ -313,8 +313,9 @@ final class GameHandlers {
     private void afterMove(Room r, List<GameEvent> events) {
         GameEvent.GameOver over = null;
         for (GameEvent e : events) {
-            if (e instanceof GameEvent.GameOver) over = (GameEvent.GameOver) e;
-            else hub.sendTo(r.everyone(), eventLine(e));
+            if (e instanceof GameEvent.GameOver g) over = g;
+            String line = eventLine(e);
+            if (line != null) hub.sendTo(r.everyone(), line);
         }
         if (over == null) armTimer(r);
         else r.cancelTimer();
@@ -322,18 +323,16 @@ final class GameHandlers {
         if (over != null) finish(r, over);
     }
 
+    /** 판정 결과 → 프로토콜 메시지. 이벤트 종류가 늘면 컴파일러가 빠진 곳을 잡도록 default를 두지 않는다. */
     private String eventLine(GameEvent e) {
-        if (e instanceof GameEvent.Guessed) {
-            GameEvent.Guessed g = (GameEvent.Guessed) e;
-            Object number = g.number() == Tile.JOKER ? "J" : g.number();
-            return encode(Proto.GUESSED, g.guesserId(), g.targetId(), g.index(), number, g.correct() ? "OK" : "NO");
-        }
-        if (e instanceof GameEvent.Placed) {
-            GameEvent.Placed p = (GameEvent.Placed) e;
-            return encode(Proto.PLACED, p.playerId(), p.index(), p.revealed() ? 1 : 0);
-        }
-        if (e instanceof GameEvent.Eliminated) return encode(Proto.ELIM, ((GameEvent.Eliminated) e).playerId());
-        return encode(Proto.TURN, ((GameEvent.Turn) e).playerId());
+        return switch (e) {
+            case GameEvent.Guessed g -> encode(Proto.GUESSED, g.guesserId(), g.targetId(), g.index(),
+                    g.number() == Tile.JOKER ? "J" : String.valueOf(g.number()), g.correct() ? "OK" : "NO");
+            case GameEvent.Placed p -> encode(Proto.PLACED, p.playerId(), p.index(), p.revealed() ? 1 : 0);
+            case GameEvent.Eliminated x -> encode(Proto.ELIM, x.playerId());
+            case GameEvent.Turn t -> encode(Proto.TURN, t.playerId());
+            case GameEvent.GameOver g -> null; // GAMEOVER는 마지막 STATE 뒤에 finish가 보낸다
+        };
     }
 
     /** 방 안 한 사람씩 따로 STATE를 만든다. 남의 숨은 타일은 GameState.stateFor가 색만 넣어 준다. */
