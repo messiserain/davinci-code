@@ -1,5 +1,4 @@
-// 고를 수 있는 캐릭터 목록. 번호(id)는 서버와 주고받는 값이라 순서를 바꾸지 않는다 (서버 Proto.AVATARS와 개수가 같아야 한다).
-// 그림은 이미지 파일 없이 portrait.dart가 이 값들로 그린다 (팀 규칙: 이미지 파일은 GitHub에 올리지 않음).
+// 고를 수 있는 캐릭터 목록. 번호(id)는 서버와 주고받는 값이라 순서를 바꾸지 않는다.
 import 'package:flutter/material.dart';
 
 enum Kind { woman, man, animal }
@@ -41,12 +40,12 @@ enum Animal { bear, panda, fox, cat, shiba, tiger }
 class Character {
   final int id;
   final String name;
-  final String role; // 캐릭터 설정 (직업). 그림을 정할 때 참고용이고 화면에는 보여 주지 않는다
+  final String role; // 직업 설정, 화면에는 안 보임
   final String line; // 대사
   final Kind kind;
   final Color skin; // 동물이면 털 색
   final Color hair; // 동물이면 무늬·귀 색
-  final Color? shine; // 머리 윤기 색 (없으면 머리색을 밝게)
+  final Color? shine; // 머리 윤기 색
   final Color eyes;
   final Back back;
   final Bangs bangs;
@@ -54,10 +53,10 @@ class Character {
   final Color cloth;
   final Color accent;
   final Set<Acc> acc;
-  final double tilt; // 눈꼬리 (양수면 올라간 눈)
+  final double tilt; // 눈꼬리
   final List<Color> bg;
   final Animal? animal;
-  final Color? light; // 동물의 밝은 털 (주둥이·볼)
+  final Color? light; // 동물의 밝은 털
 
   const Character({
     required this.id,
@@ -89,7 +88,7 @@ const _rose = Color(0xFFFFE9DE);
 const _warm = Color(0xFFF8DAC4);
 
 const List<Character> characters = [
-  // ---------------------------------------------------------------- 여자
+  // 여자
   Character(
     id: 0,
     name: '하린',
@@ -256,7 +255,7 @@ const List<Character> characters = [
     acc: {Acc.catEars},
     bg: [Color(0xFFFFE6D4), Color(0xFFFFB08A)],
   ),
-  // ---------------------------------------------------------------- 남자
+  // 남자
   Character(
     id: 9,
     name: '도윤',
@@ -422,7 +421,7 @@ const List<Character> characters = [
     tilt: -0.05,
     bg: [Color(0xFFE2ECDC), Color(0xFF9DBB9A)],
   ),
-  // ---------------------------------------------------------------- 동물
+  // 동물
   Character(
     id: 18,
     name: '보리',

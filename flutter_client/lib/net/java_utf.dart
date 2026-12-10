@@ -1,11 +1,4 @@
 // 자바 DataOutputStream.writeUTF / DataInputStream.readUTF와 같은 모양으로 바이트를 만들고 읽는다.
-//
-// 형식: [길이 2바이트(big endian)] + [글자들(자바식 UTF-8)]
-// 자바식 UTF-8(modified UTF-8)은 보통 UTF-8과 거의 같지만 두 가지가 다르다.
-//   1) 글자 코드 0은 1바이트 0이 아니라 2바이트(C0 80)로 쓴다.
-//   2) 이모지처럼 16비트를 넘는 글자는 4바이트 하나가 아니라, UTF-16 두 조각을 각각 3바이트로 쓴다.
-// 그래서 Dart의 utf8.encode를 그대로 쓰면 이모지가 들어간 채팅에서 서버의 readUTF가 오류를 낸다.
-// 여기서는 Dart 문자열의 UTF-16 조각(codeUnits)을 하나씩 바꿔서 자바와 똑같이 만든다.
 import 'dart:typed_data';
 
 /// 한 메시지를 writeUTF 모양의 바이트로 만든다.
@@ -32,7 +25,7 @@ Uint8List writeUtf(String s) {
   return out;
 }
 
-/// 자바식 UTF-8 바이트를 문자열로 바꾼다 (길이 2바이트는 뺀 몸통만).
+/// 자바식 UTF-8 바이트를 문자열로 바꾼다.
 String decodeUtf(List<int> b) {
   final units = <int>[];
   var i = 0;
@@ -53,7 +46,6 @@ String decodeUtf(List<int> b) {
 }
 
 /// 소켓에서 조각조각 들어오는 바이트를 모아 두었다가, 메시지 하나가 다 모이면 꺼내 준다.
-/// (TCP는 보낸 단위대로 오지 않는다: 한 번에 두 메시지가 오거나, 한 메시지가 반만 올 수 있다.)
 class UtfReader {
   final _buf = <int>[];
 

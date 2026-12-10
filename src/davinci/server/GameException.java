@@ -1,9 +1,6 @@
 package davinci.server;
 
-/**
- * 규칙에 맞지 않는 게임 요청. 처리하는 쪽은 {@code ERROR⇥코드⇥안내문구}로 요청한 사람에게만 돌려준다.
- * 이 예외가 나면 게임 상태는 바뀌지 않는다.
- */
+/** 규칙에 맞지 않는 게임 요청. 처리하는 쪽은 ERROR⇥코드⇥안내문구로 요청한 사람에게만 돌려준다. */
 public class GameException extends Exception {
 
     private static final long serialVersionUID = 1L;
@@ -18,7 +15,7 @@ public class GameException extends Exception {
         this.code = code;
     }
 
-    /** 프로토콜 오류 코드({@code NOT_YOUR_TURN}, {@code BAD_MOVE}). */
+    /** 프로토콜 오류 코드(NOT_YOUR_TURN, BAD_MOVE). */
     public String code() {
         return code;
     }

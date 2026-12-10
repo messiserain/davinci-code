@@ -81,7 +81,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
     );
   }
 
-  /// 내 캐릭터: 얼굴을 누르거나 [캐릭터 고르기]로 선택 창을 연다 (접속하면 HELLO에 같이 보낸다)
+  /// 내 캐릭터: 얼굴을 누르거나 [캐릭터 고르기]로 선택 창을 연다
   Widget _character(BuildContext context) {
     final app = widget.app;
     final c = characterOf(app.myAvatar);

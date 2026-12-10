@@ -10,14 +10,7 @@ import java.util.Random;
 import davinci.common.Phase;
 import davinci.common.Tile;
 
-/**
- * 네트워크와 화면 없이 콘솔에서 GameState 규칙을 직접 해 보는 실행기.
- * 한 화면에서 돌아가며 두므로, 지금 차례인 사람이 받는 STATE 그대로 보여 준다.
- *
- * <pre>
- * java -cp bin davinci.server.ConsolePlay [인원 2~4] [시드]
- * </pre>
- */
+/** 네트워크와 화면 없이 콘솔에서 GameState 규칙을 직접 해 보는 실행기. */
 public final class ConsolePlay {
 
     public static void main(String[] args) throws IOException {
