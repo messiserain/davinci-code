@@ -5,7 +5,6 @@ import static davinci.common.Proto.encode;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -15,11 +14,11 @@ import davinci.common.Phase;
 import davinci.common.Proto;
 import davinci.common.Tile;
 
-/** 게임 담당 명령어: 대기실과 방(CREATE·ENTER·WATCH·JOIN·READY·START·LEAVE), 게임 진행(DRAW·JOKER·GUESS·STOP·REVEAL), 전적(RANK). */
+/**
+ * 게임 진행 담당 명령어: START, DRAW·JOKER·GUESS·STOP·REVEAL. 제한시간, STATE, 결과와 전적 저장.
+ * 대기실과 방 명령어는 RoomHandlers에 있고, register에서 함께 등록한다.
+ */
 final class GameHandlers {
-    private static final int TITLE_MAX = 20;
-    private static final int PW_MAX = 10;
-
     /** 규칙 판정 하나. */
     private interface Move {
         List<GameEvent> apply(GameState g) throws GameException;
@@ -27,167 +26,30 @@ final class GameHandlers {
 
     private final Hub hub;
     private final GameServer server;
-    private final Map<Integer, Room> rooms = new LinkedHashMap<>();
+    private final RoomHandlers rooms;
     private final Map<Integer, String> names = new HashMap<>(); // 게임에 나온 사람 이름
     private final Random random = new Random();
-    private int nextRoomId = 1;
 
     GameHandlers(Hub hub, GameServer server) {
         this.hub = hub;
         this.server = server;
+        this.rooms = new RoomHandlers(hub, server, this);
     }
 
     void register() {
-        hub.on(Proto.CREATE, (u, m) -> create(u, m));
-        hub.on(Proto.ENTER, (u, m) -> enter(u, m.i(0, -1), m.s(1)));
-        hub.on(Proto.WATCH, (u, m) -> watch(u, m.i(0, -1), m.s(1)));
-        hub.on(Proto.JOIN, (u, m) -> sit(u));
-        hub.on(Proto.READY, (u, m) -> ready(u, m.i(0, 0) == 1));
+        rooms.register();
         hub.on(Proto.START, (u, m) -> start(u));
-        hub.on(Proto.LEAVE, (u, m) -> leave(u, "방에서 나왔어요."));
         hub.on(Proto.DRAW, (u, m) -> play(u, g -> g.draw(u.id, Tile.Color.fromCode(m.s(0)))));
         hub.on(Proto.JOKER, (u, m) -> play(u, g -> g.placeJoker(u.id, m.i(0, -1))));
         hub.on(Proto.GUESS, (u, m) -> guess(u, m));
         hub.on(Proto.STOP, (u, m) -> play(u, g -> g.stop(u.id)));
         hub.on(Proto.REVEAL, (u, m) -> play(u, g -> g.reveal(u.id, m.i(0, -1))));
-        hub.on(Proto.RANK, (u, m) -> u.send(rankingLine()));
-        hub.onEnter(u -> u.send(lobbyLine())); // 닉네임을 등록하면 방 목록부터 보여 준다
-        hub.onLeave(u -> { // 접속이 끊긴 사람: 방에서 빼고 게임 중이면 기권
-            if (u.room != null) leave(u, null);
-        });
         // 게임 중인 참가자는 끊겨도 바로 기권시키지 않고 잠깐 자리를 지킨다
         hub.keepSeatWhen(u -> u.room != null && u.room.playing() && u.room.members.contains(u)
                 && u.room.game.isAlive(u.id));
-        hub.onAway(this::away);
-        hub.onBack(this::back);
     }
 
-    // 연결이 끊겼다가 돌아오기
-
-    private void away(User u) {
-        Room r = u.room;
-        sendRoomInfo(r);
-        hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님의 연결이 끊겼어요. " + hub.awaySeconds()
-                + "초 안에 돌아오지 않으면 기권으로 처리해요."));
-    }
-
-    /** 다시 연결된 사람에게 지금 있는 곳을 다시 보낸다. 게임 중이면 순서와 지금 상태까지. */
-    private void back(User u) {
-        Room r = u.room;
-        if (r == null) {
-            u.send(lobbyLine());
-            return;
-        }
-        sendRoomInfo(r);
-        if (r.playing()) {
-            u.send(gameStartLine(r));
-            sendStateTo(r, u);
-        }
-        String line = encode(Proto.SYS, u.name + "님이 다시 연결됐어요.");
-        for (User o : r.everyone()) if (o != u) o.send(line);
-    }
-
-    // 대기실과 방
-
-    private void create(User u, Msg m) {
-        if (u.room != null) {
-            u.send(Hub.error("IN_ROOM", "이미 방에 들어가 있어요."));
-            return;
-        }
-        int max = m.i(0, -1);
-        int time = m.i(1, -1);
-        if (max < 2 || max > 4 || time < 0 || time > 120) {
-            u.send(Hub.error("BAD_FORMAT", "인원은 2~4명, 제한시간은 0~120초로 정해 주세요."));
-            return;
-        }
-        String title = Proto.clean(m.s(3), TITLE_MAX);
-        if (title.isEmpty()) title = u.name + "님의 방";
-        boolean jokers = m.i(4, 0) == 1;
-        Room r = new Room(nextRoomId++, title, max, time, Proto.clean(m.s(2), PW_MAX), jokers);
-        rooms.put(r.id, r);
-        server.log("방 생성: #" + r.id + " " + r.title + " (" + max + "인, " + (time == 0 ? "무제한" : time + "초")
-                + (jokers ? ", 조커" : "") + ")");
-        join(u, r);
-    }
-
-    private void enter(User u, int roomId, String pw) {
-        Room r = rooms.get(roomId);
-        if (u.room != null) {
-            u.send(Hub.error("IN_ROOM", "이미 방에 들어가 있어요."));
-        } else if (r == null) {
-            u.send(Hub.error("NO_ROOM", "없어진 방이에요."));
-        } else if (r.playing()) {
-            u.send(Hub.error("ROOM_PLAYING", "게임 중인 방에는 들어갈 수 없어요."));
-        } else if (r.members.size() >= r.max) {
-            u.send(Hub.error("ROOM_FULL", "방이 꽉 찼어요."));
-        } else if (r.locked() && !r.password.equals(Proto.clean(pw, PW_MAX))) {
-            u.send(Hub.error("WRONG_PW", "비밀번호가 맞지 않아요."));
-        } else {
-            join(u, r);
-        }
-    }
-
-    /** 관전: 게임 중이어도 들어갈 수 있고, 게임 중이면 순서와 지금 상태(공개된 숫자만)를 바로 보낸다. */
-    private void watch(User u, int roomId, String pw) {
-        Room r = rooms.get(roomId);
-        if (u.room != null) {
-            u.send(Hub.error("IN_ROOM", "이미 방에 들어가 있어요."));
-        } else if (r == null) {
-            u.send(Hub.error("NO_ROOM", "없어진 방이에요."));
-        } else if (r.locked() && !r.password.equals(Proto.clean(pw, PW_MAX))) {
-            u.send(Hub.error("WRONG_PW", "비밀번호가 맞지 않아요."));
-        } else {
-            r.watchers.add(u);
-            u.room = r;
-            sendRoomInfo(r);
-            hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님이 관전하러 왔어요."));
-            if (r.playing()) {
-                u.send(gameStartLine(r));
-                sendStateTo(r, u);
-            }
-            server.log("관전: " + u.name + " → 방 #" + r.id);
-            hub.broadcastUsers();
-        }
-    }
-
-    /** 관전하던 방에 참가자로 들어간다. 게임이 끝나 대기 중이고 자리가 남아 있어야 한다. */
-    private void sit(User u) {
-        Room r = u.room;
-        if (r == null || !r.watchers.contains(u)) {
-            u.send(Hub.error("BAD_MOVE", "관전 중일 때만 참가할 수 있어요."));
-        } else if (r.playing()) {
-            u.send(Hub.error("ROOM_PLAYING", "게임이 끝나면 참가할 수 있어요."));
-        } else if (r.members.size() >= r.max) {
-            u.send(Hub.error("ROOM_FULL", "방이 꽉 찼어요."));
-        } else {
-            r.watchers.remove(u);
-            r.members.add(u);
-            sendRoomInfo(r);
-            hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님이 관전을 마치고 참가했어요."));
-            server.log("참가: " + u.name + " (관전 → 방 #" + r.id + ")");
-            sendLobby();
-        }
-    }
-
-    private void join(User u, Room r) {
-        r.members.add(u);
-        u.room = r;
-        sendRoomInfo(r);
-        hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님이 방에 들어왔어요."));
-        sendLobby();
-        hub.broadcastUsers();
-    }
-
-    private void ready(User u, boolean on) {
-        Room r = u.room;
-        if (r == null || r.playing() || r.watchers.contains(u)) {
-            u.send(Hub.error("BAD_MOVE", "지금은 준비를 바꿀 수 없어요."));
-            return;
-        }
-        if (on) r.ready.add(u.id);
-        else r.ready.remove(u.id);
-        sendRoomInfo(r);
-    }
+    // 게임 시작
 
     private void start(User u) {
         Room r = u.room;
@@ -225,58 +87,25 @@ final class GameHandlers {
         armTimer(r);
         sendState(r);
         hub.sendTo(r.everyone(), encode(Proto.TURN, r.game.currentPlayerId()));
-        sendLobby();
+        rooms.sendLobby();
     }
 
-    /** 방에서 나간다. text가 null이면 접속이 끊긴 경우라 본인에게는 보내지 않는다. */
-    private void leave(User u, String text) {
-        Room r = u.room;
-        if (r == null) {
-            if (text != null) u.send(Hub.error("NO_ROOM", "방에 들어가 있지 않아요."));
-            return;
-        }
-        if (r.watchers.remove(u)) {
-            u.room = null;
-            if (text != null) {
-                u.send(encode(Proto.LEFT, "관전을 그만뒀어요."));
-                u.send(lobbyLine());
-            }
-            sendRoomInfo(r);
-            hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님이 관전을 그만뒀어요."));
-            hub.broadcastUsers();
-            return;
-        }
-        List<GameEvent> events = null;
-        if (r.playing() && r.game.isAlive(u.id)) {
-            events = r.game.forfeit(u.id);
-            String why = text == null ? "접속이 끊겼어요." : "방에서 나갔어요.";
-            hub.sendTo(r.everyone(), encode(Proto.FORFEIT, u.id, why));
-            server.log("기권: " + u.name + " (방 #" + r.id + ", " + why + ")");
-        }
-        r.members.remove(u);
-        r.ready.remove(u.id);
-        u.room = null;
-        if (text != null) {
-            u.send(encode(Proto.LEFT, text));
-            u.send(lobbyLine());
-        }
-        if (r.members.isEmpty()) {
-            r.cancelTimer();
-            rooms.remove(r.id);
-            for (User w : r.watchers) {
-                w.room = null;
-                w.send(encode(Proto.LEFT, "방이 없어졌어요."));
-                w.send(lobbyLine());
-            }
-            r.watchers.clear();
-            server.log("방 없어짐: #" + r.id);
-        } else {
-            if (events != null) afterMove(r, events);
-            sendRoomInfo(r);
-            hub.sendTo(r.everyone(), encode(Proto.SYS, u.name + "님이 방에서 나갔어요."));
-        }
-        sendLobby();
-        hub.broadcastUsers();
+    // RoomHandlers가 부르는 것
+
+    /** 게임 중인 참가자가 방을 나가면 기권시킨다. 게임 중이 아니거나 이미 탈락했으면 null. */
+    List<GameEvent> forfeit(Room r, User u, boolean dropped) {
+        if (!r.playing() || !r.game.isAlive(u.id)) return null;
+        List<GameEvent> events = r.game.forfeit(u.id);
+        String why = dropped ? "접속이 끊겼어요." : "방에서 나갔어요.";
+        hub.sendTo(r.everyone(), encode(Proto.FORFEIT, u.id, why));
+        server.log("기권: " + u.name + " (방 #" + r.id + ", " + why + ")");
+        return events;
+    }
+
+    /** 게임 중에 들어온 관전자와 다시 연결된 사람에게 순서와 지금 상태를 보낸다. */
+    void showGame(Room r, User u) {
+        u.send(gameStartLine(r));
+        sendStateTo(r, u);
     }
 
     // 게임 진행
@@ -310,7 +139,7 @@ final class GameHandlers {
     }
 
     /** 판정 결과를 차례대로 보내고, 한 사람씩 STATE를 보낸다. GAMEOVER는 마지막 STATE 뒤에 보낸다. */
-    private void afterMove(Room r, List<GameEvent> events) {
+    void afterMove(Room r, List<GameEvent> events) {
         GameEvent.GameOver over = null;
         for (GameEvent e : events) {
             if (e instanceof GameEvent.GameOver g) over = g;
@@ -357,8 +186,8 @@ final class GameHandlers {
         saveRecord(over);
         r.game = null; // 방은 다시 대기 상태로
         r.ready.clear();
-        sendRoomInfo(r);
-        sendLobby();
+        rooms.sendRoomInfo(r);
+        rooms.sendLobby();
         for (User u : new ArrayList<>(r.members)) hub.dropAway(u); // 끊긴 채로 게임이 끝난 사람은 이제 내보낸다
     }
 
@@ -402,42 +231,10 @@ final class GameHandlers {
 
     // 보내기
 
-    /** 게임 순서(ID,닉네임). 게임 중에 들어온 관전자와 다시 연결된 사람에게 보낸다. */
+    /** 게임 순서(ID,닉네임) */
     private String gameStartLine(Room r) {
         List<String> order = new ArrayList<>();
         for (int id : r.game.playerIds()) order.add(Proto.record(id, names.get(id)));
         return encode(Proto.GAMESTART, Proto.list(order));
-    }
-
-    private String lobbyLine() {
-        List<String> list = new ArrayList<>();
-        for (Room r : rooms.values()) {
-            list.add(Proto.record(r.id, r.members.size(), r.max, r.playing() ? "PLAY" : "WAIT", r.locked() ? 1 : 0, r.title,
-                    r.jokers ? 1 : 0));
-        }
-        return encode(Proto.LOBBY, Proto.list(list));
-    }
-
-    /** 랭킹: 승이 많은 순으로 Records.TOP명까지 */
-    private String rankingLine() {
-        List<String> list = new ArrayList<>();
-        for (Records.Row k : server.records.top(Records.TOP)) list.add(Proto.record(k.rank(), k.name(), k.wins(), k.losses()));
-        return encode(Proto.RANKING, Proto.list(list));
-    }
-
-    /** 로비에 있는 사람들에게 방 목록을 보낸다. */
-    private void sendLobby() {
-        String line = lobbyLine();
-        for (User u : hub.users()) if (u.room == null) u.send(line);
-    }
-
-    private void sendRoomInfo(Room r) {
-        List<String> list = new ArrayList<>();
-        for (User u : r.members) list.add(Proto.record(u.id, u.name, r.ready.contains(u.id) ? 1 : 0, u.away ? 1 : 0));
-        List<String> watching = new ArrayList<>();
-        for (User u : r.watchers) watching.add(Proto.record(u.id, u.name));
-        User host = r.host();
-        hub.sendTo(r.everyone(), encode(Proto.ROOM, r.id, host == null ? 0 : host.id, r.max, r.timeLimit,
-                Proto.list(list), r.title, r.jokers ? 1 : 0, Proto.list(watching)));
     }
 }

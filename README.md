@@ -130,8 +130,8 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.server.ConsolePlay 2     # 콘솔�
 ```
 src/davinci/
 ├─ common/     서버가 쓰는 공통 정의: 타일(Tile), 게임 단계(Phase), 프로토콜(Proto, Msg)
-└─ server/     GameServer(접속), Connection(읽기·쓰기 스레드), Hub(접속·채팅), GameHandlers(방·게임 진행),
-               Room(방), GameState(규칙 판정), GameEvent(판정 결과), Records(전적 파일)
+└─ server/     GameServer(접속), Connection(읽기·쓰기 스레드), Hub(접속·채팅), RoomHandlers(대기실·방·랭킹),
+               GameHandlers(게임 진행·제한시간·결과), Room(방), GameState(규칙 판정), GameEvent(판정 결과), Records(전적 파일)
 test/davinci/  ChatTest, GameServerTest, Bots(혼자 시험할 때 쓰는 봇), server/GameStateTest, server/ConsolePlay
 flutter_client/lib/
 ├─ main.dart, main_demo.dart   실행 시작점 (실제 게임 / 서버 없는 미리보기)

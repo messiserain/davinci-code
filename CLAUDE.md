@@ -11,7 +11,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 현재 상태:
 
-- 서버(`src/`)는 접속·채팅(`Hub`, `Connection`), 방·게임 진행(`GameHandlers`, 방은 `Room`), 규칙 엔진 `GameState`(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다), 전적(`Records`)으로 나뉜다. 2~4인, 조커, 제한시간, 관전, 전적·랭킹, 끊겼다가 다시 연결까지 동작한다.
+- 서버(`src/`)는 접속·채팅(`Hub`, `Connection`), 대기실·방(`RoomHandlers`, 방은 `Room`), 게임 진행(`GameHandlers`), 규칙 엔진 `GameState`(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다), 전적(`Records`)으로 나뉜다. 2~4인, 조커, 제한시간, 관전, 전적·랭킹, 끊겼다가 다시 연결까지 동작한다.
 - 클라이언트는 Flutter(`flutter_client/`)다. Swing 클라이언트(`davinci.client`)는 Flutter로 바꾸면서 지웠다.
 - 시험 코드는 `test/`(`main`으로 돌린다: `davinci.server.GameStateTest` 규칙, `davinci.ChatTest` 소켓·채팅, `davinci.GameServerTest` 방·게임·관전·다시 연결)와 `flutter_client/test/`, `flutter_client/integration_test/`에 있다. `ConsolePlay`, `Bots`는 사람이 직접 쓰는 도구다.
 
