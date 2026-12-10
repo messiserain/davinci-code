@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.stim" "\0"
-            VALUE "FileDescription", "davinci_client" "\0"
+            VALUE "CompanyName", "stim" "\0"
+            VALUE "FileDescription", "Davinci Code Online" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "davinci_client" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.stim. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 stim" "\0"
             VALUE "OriginalFilename", "davinci_client.exe" "\0"
-            VALUE "ProductName", "davinci_client" "\0"
+            VALUE "ProductName", "Davinci Code Online" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
