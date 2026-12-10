@@ -9,10 +9,7 @@ import java.util.Set;
 import davinci.common.Phase;
 import davinci.common.Tile;
 
-/**
- * GameState 규칙 시험. 테스트 프레임워크 없이 main으로 돌린다.
- * 실패가 하나라도 있으면 종료 코드 1로 끝난다.
- */
+/** GameState 규칙 시험. 테스트 프레임워크 없이 main으로 돌린다. */
 public final class GameStateTest {
 
     private static int passed;
@@ -40,7 +37,11 @@ public final class GameStateTest {
         run("기권: 2인이면 바로 게임 끝", GameStateTest::forfeitEndsGame);
         run("시간 초과: 뽑기 → 무작위 색, 추리 → 오답처럼 넣음, 계속 → 멈춤", GameStateTest::timeouts);
         run("시간 초과: 더미가 비면 맨 왼쪽 숨은 타일 공개", GameStateTest::timeoutEmptyPiles);
-        run("무작위 게임 1000판이 규칙을 어기지 않고 끝남", GameStateTest::randomGames);
+        run("조커: 뽑으면 JOKER 단계, 고른 자리에 넣음", GameStateTest::jokerPlace);
+        run("조커: 숫자 타일은 조커를 건너 정렬 자리에", GameStateTest::jokerSkippedOnInsert);
+        run("조커: J로 추리해 맞힘, 조커 없는 게임은 거절", GameStateTest::jokerGuess);
+        run("조커: 시간 초과면 맨 오른쪽에 놓음", GameStateTest::jokerTimeout);
+        run("무작위 게임 1000판(절반은 조커)이 규칙을 어기지 않고 끝나고, 숫자 타일은 늘 정렬", GameStateTest::randomGames);
 
         System.out.println();
         System.out.println("통과 " + passed + "개, 실패 " + failures.size() + "개");
@@ -184,7 +185,7 @@ public final class GameStateTest {
         check("넣은 타일은 공개", ev.get(0) instanceof GameEvent.Placed && ((GameEvent.Placed) ev.get(0)).revealed(), true);
         check("A 줄 5개", g.stateFor(B).seats().get(0).tiles().split("-").length, 5);
 
-        g.timeout(B);        // 남은 더미에서 뽑음 (A가 무엇을 뽑았든 하나는 남아 있다)
+        g.timeout(B); // 남은 더미에서 뽑음
         g.guess(B, A, 0, 0); // A의 B0 맞힘 → CONTINUE
         check("계속 단계", g.phase(), Phase.CONTINUE);
         ev = g.timeout(B);
@@ -296,7 +297,7 @@ public final class GameStateTest {
             int n = 2 + r.nextInt(3);
             List<Integer> ids = new ArrayList<>();
             for (int i = 0; i < n; i++) ids.add(10 + i);
-            GameState g = GameState.start(ids, new Random(r.nextLong()));
+            GameState g = GameState.start(ids, new Random(r.nextLong()), game % 2 == 1);
             int steps = 0;
             while (!g.isOver()) {
                 if (++steps > 10_000) {
@@ -313,6 +314,10 @@ public final class GameStateTest {
                                 : r.nextBoolean() ? Tile.Color.BLACK : Tile.Color.WHITE;
                         g.draw(me, c);
                     }
+                    case JOKER -> {
+                        int size = g.stateFor(me).seats().get(ids.indexOf(me)).tiles().split("-").length;
+                        g.placeJoker(me, r.nextInt(size + 1));
+                    }
                     case GUESS, CONTINUE -> {
                         if (g.phase() == Phase.CONTINUE && r.nextInt(3) == 0) {
                             g.stop(me);
@@ -327,7 +332,8 @@ public final class GameStateTest {
                             }
                         }
                         int[] pick = targets.get(r.nextInt(targets.size()));
-                        g.guess(me, pick[0], pick[1], r.nextInt(12));
+                        int guess = g.hasJokers() && r.nextInt(13) == 0 ? Tile.JOKER : r.nextInt(12);
+                        g.guess(me, pick[0], pick[1], guess);
                     }
                     case REVEAL_SELF -> {
                         String[] codes = g.stateFor(me).seats().get(ids.indexOf(me)).tiles().split("-");
@@ -346,7 +352,82 @@ public final class GameStateTest {
                 if (g.isAlive(id)) alive++;
             }
             if (alive != 1) fail("게임 " + game + " 생존자 " + alive + "명");
+            for (GameState.SeatView s : g.stateFor(ids.get(0)).seats()) {
+                Tile prev = null;
+                for (String code : s.tiles().split("-")) {
+                    if (code.contains("J")) continue;
+                    Tile cur = t(code.replace("*", ""));
+                    if (prev != null && prev.compareTo(cur) > 0) fail("게임 " + game + " 정렬 깨짐: " + s.tiles());
+                    prev = cur;
+                }
+            }
         }
+    }
+
+    private static GameState jokerGame(String black, String white) {
+        return new GameState(List.of(A, B),
+                List.of(tiles("B9 B0 W3 B7"), tiles("W10 B5 W1 B2")),
+                tiles(black), tiles(white), new Random(0));
+    }
+
+    private static void jokerPlace() throws GameException {
+        GameState g = jokerGame("BJ", "W8");
+        g.draw(A, Tile.Color.BLACK);
+        check("조커를 뽑으면 JOKER 단계", g.phase(), Phase.JOKER);
+        check("뽑은 사람은 조커를 봄", g.stateFor(A).drawn(), "BJ");
+        check("상대는 색만", g.stateFor(B).drawn(), "B?");
+        expect(GameException.BAD_MOVE, () -> g.guess(A, B, 0, 1)); // 놓을 자리부터
+        expect(GameException.BAD_MOVE, () -> g.placeJoker(A, 5)); // 줄은 4개라 0~4
+        expect(GameException.NOT_YOUR_TURN, () -> g.placeJoker(B, 0));
+        g.placeJoker(A, 1);
+        check("자리를 고르면 GUESS", g.phase(), Phase.GUESS);
+        List<GameEvent> ev = g.guess(A, B, 0, 11); // 실제 W1
+        check("틀리면 고른 자리에 공개해서 넣음", ev, List.of(new GameEvent.Guessed(A, B, 0, 11, false),
+                new GameEvent.Placed(A, 1, true), new GameEvent.Turn(B)));
+        check("B가 보는 A 줄", g.stateFor(B).seats().get(0).tiles(), "B?-BJ*-W?-B?-B?");
+    }
+
+    private static void jokerSkippedOnInsert() throws GameException {
+        GameState g = jokerGame("BJ", "W5 W6");
+        g.draw(A, Tile.Color.BLACK);
+        g.placeJoker(A, 1);
+        g.guess(A, B, 0, 11); // 틀림: A 줄 B0 BJ* W3 B7 B9
+        g.draw(B, Tile.Color.WHITE);
+        g.guess(B, A, 0, 11); // 틀림
+        g.draw(A, Tile.Color.WHITE); // 남은 W5 또는 W6
+        List<GameEvent> ev = g.guess(A, B, 0, 11);
+        check("W5·W6은 조커 뒤 W3 다음, B7 앞", ev.get(1), new GameEvent.Placed(A, 3, true));
+        String[] row = g.stateFor(B).seats().get(0).tiles().split("-");
+        check("조커는 그대로 1번 자리", row[1], "BJ*");
+        check("3번 자리가 넣은 흰 타일", row[3].startsWith("W") && row[3].endsWith("*"), true);
+    }
+
+    private static void jokerGuess() throws GameException {
+        GameState g = new GameState(List.of(A, B),
+                List.of(tiles("B9 B0 W3 B7"), tiles("W10 WJ W1 B2")),
+                List.of(t("B8")), List.of(t("W8")), new Random(0));
+        check("B의 조커는 A에게 색만", g.stateFor(A).seats().get(1).tiles(), "W?-W?-B?-W?");
+        check("B 본인은 조커를 봄", g.stateFor(B).seats().get(1).tiles(), "WJ-W1-B2-W10");
+        g.draw(A, Tile.Color.BLACK);
+        List<GameEvent> ev = g.guess(A, B, 0, Tile.JOKER);
+        check("J로 맞힘", ev, List.of(new GameEvent.Guessed(A, B, 0, Tile.JOKER, true)));
+        check("맞힌 조커는 공개", g.stateFor(A).seats().get(1).tiles(), "WJ*-W?-B?-W?");
+        ev = g.guess(A, B, 1, Tile.JOKER);
+        check("숫자 타일을 J로 추리하면 틀림", ev.get(0), new GameEvent.Guessed(A, B, 1, Tile.JOKER, false));
+
+        GameState plain = twoPlayer();
+        plain.draw(A, Tile.Color.BLACK);
+        expect(GameException.BAD_MOVE, () -> plain.guess(A, B, 0, Tile.JOKER));
+    }
+
+    private static void jokerTimeout() throws GameException {
+        GameState g = jokerGame("BJ", "W8");
+        g.draw(A, Tile.Color.BLACK);
+        check("JOKER 시간 초과: 알림 없음", g.timeout(A), List.of());
+        check("GUESS로 넘어감", g.phase(), Phase.GUESS);
+        List<GameEvent> ev = g.timeout(A);
+        check("추리도 안 하면 맨 오른쪽에 공개해서 넣음", ev.get(0), new GameEvent.Placed(A, 4, true));
+        check("B가 보는 A 줄", g.stateFor(B).seats().get(0).tiles(), "B?-W?-B?-B?-BJ*");
     }
 
     /** 각 사람이 받는 STATE에 남의 숨은 타일 숫자가 없는지. */
@@ -369,7 +450,7 @@ public final class GameStateTest {
 
     // ---- 도우미 ----
 
-    /** A: B0 W3 B7 B9 / B: W1 B2 B5 W10 / 더미 검정 B8, 흰 W8 (README 예시와 같은 줄). */
+    /** A: B0 W3 B7 B9 / B: W1 B2 B5 W10 / 더미 검정 B8, 흰 W8. */
     private static GameState twoPlayer() {
         return new GameState(List.of(A, B),
                 List.of(tiles("B9 B0 W3 B7"), tiles("W10 B5 W1 B2")),
@@ -377,7 +458,8 @@ public final class GameStateTest {
     }
 
     private static Tile t(String code) {
-        return new Tile(Tile.Color.fromCode(code.substring(0, 1)), Integer.parseInt(code.substring(1)));
+        String n = code.substring(1);
+        return new Tile(Tile.Color.fromCode(code.substring(0, 1)), n.equals("J") ? Tile.JOKER : Integer.parseInt(n));
     }
 
     private static List<Tile> tiles(String codes) {

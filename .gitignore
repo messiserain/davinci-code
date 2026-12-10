@@ -4,6 +4,10 @@
 # Log file
 *.log
 
+# 서버 전적 파일 (실행한 PC마다 따로)
+records.txt
+records.txt.tmp
+
 # BlueJ files
 *.ctxt
 
