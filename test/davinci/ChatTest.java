@@ -8,16 +8,11 @@ import java.net.Socket;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-import davinci.client.NetClient;
 import davinci.common.Msg;
 import davinci.common.Proto;
 import davinci.server.GameServer;
 
-/**
- * 화면 없이 소켓으로 서버에 붙어서 검사한다.
- * 2주차: 닉네임 등록·거절, 채팅 전달, 입장·퇴장, 순서.  3주차: 귓속말, 도배 방지, 클라이언트 보내기 스레드.
- *   실행: java -cp bin davinci.ChatTest
- */
+/** 화면 없이 소켓으로 서버에 붙어서 검사한다. */
 public final class ChatTest {
     private static int pass, fail;
 
@@ -62,7 +57,7 @@ public final class ChatTest {
             return Msg.parse("__TIMEOUT");
         }
 
-        /** ms 동안 cmd가 오지 않으면 true (오면 안 되는 사람에게 안 갔는지 확인) */
+        /** ms 동안 cmd가 오지 않으면 true */
         boolean none(String cmd, long ms) throws InterruptedException {
             long end = System.currentTimeMillis() + ms;
             while (System.currentTimeMillis() < end) {
@@ -79,13 +74,15 @@ public final class ChatTest {
 
         System.out.println("- 닉네임 등록");
         Raw a = new Raw(port);
-        a.send(Proto.HELLO, "재윤");
+        a.send(Proto.HELLO, "재윤", 5);
         Msg wa = a.expect(Proto.WELCOME);
-        check(wa.i(0, 0) == 1 && wa.s(1).equals("재윤"), "재윤 접속 → WELCOME 1");
-        check(a.expect(Proto.USERS).list(0).size() == 1, "접속자 목록 1명");
+        check(wa.i(0, 0) == 1 && wa.s(1).equals("재윤") && wa.i(2, -1) == 5, "재윤 접속 → WELCOME 1 (캐릭터 5)");
+        java.util.List<String[]> u1 = a.expect(Proto.USERS).list(0);
+        check(u1.size() == 1 && u1.get(0)[3].equals("5"), "접속자 목록 1명 (ID,닉네임,있는곳,캐릭터)");
         Raw b = new Raw(port);
-        b.send(Proto.HELLO, "제윤");
-        check(b.expect(Proto.WELCOME).i(0, 0) == 2, "제윤 접속 → WELCOME 2");
+        b.send(Proto.HELLO, "제윤", 999);
+        Msg wel = b.expect(Proto.WELCOME);
+        check(wel.i(0, 0) == 2 && wel.i(2, -1) == 0, "제윤 접속 → WELCOME 2 (없는 캐릭터 번호는 0번으로)");
         check(a.expect(Proto.SYS).s(0).equals("제윤님이 들어왔어요."), "먼저 들어온 재윤에게 입장 알림");
         check(a.expect(Proto.USERS).list(0).size() == 2, "재윤의 접속자 목록이 2명으로 바뀜");
 
@@ -162,29 +159,6 @@ public final class ChatTest {
         Thread.sleep(3100);
         c.send(Proto.CHAT, "잠깐 쉬고 다시");
         check(b2.expect(Proto.CHAT).s(2).equals("잠깐 쉬고 다시"), "3초 쉬면 다시 보낼 수 있음");
-
-        System.out.println("- 클라이언트 보내기 스레드 (3주차)");
-        LinkedBlockingQueue<Msg> got = new LinkedBlockingQueue<>();
-        NetClient nc = NetClient.connect("127.0.0.1", port, new NetClient.Listener() {
-            @Override
-            public void onMessage(Msg m) {
-                got.add(m);
-            }
-
-            @Override
-            public void onClosed(String reason) {
-            }
-        });
-        nc.send(Proto.HELLO, "지수");
-        Msg wj = null;
-        for (long end = System.currentTimeMillis() + 5000; wj == null && System.currentTimeMillis() < end; ) {
-            Msg m = got.poll(100, TimeUnit.MILLISECONDS);
-            if (m != null && m.cmd.equals(Proto.WELCOME)) wj = m;
-        }
-        check(wj != null, "NetClient로 접속 (보내기는 쓰기 스레드가 함)");
-        nc.send(Proto.CHAT, "마지막 인사");
-        nc.close(); // 보내자마자 창을 닫은 경우
-        check(b2.expect(Proto.CHAT).s(2).equals("마지막 인사"), "보내자마자 닫아도 마지막 채팅이 전달됨");
 
         server.stop();
         System.out.println();

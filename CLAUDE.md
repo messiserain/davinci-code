@@ -6,15 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **다빈치 코드 온라인**: 보드게임 "다빈치 코드"를 2~4명이 네트워크로 함께 하는 온라인 대전 게임이다. 네트워크프로그래밍 수업의 팀 프로젝트이며, 팀 이름은 stim이고 팀원은 고제윤, 임재윤이다.
 
-- **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 외부 라이브러리나 프레임워크를 추가하지 말고 JDK 표준 라이브러리만 쓴다.
+- **오픈소스 코드를 쓰지 않는다.** 서버와 클라이언트 코드는 모두 직접 작성한다. 서버는 JDK 표준 라이브러리만, 클라이언트는 Flutter SDK만 쓰고 pub 패키지를 추가하지 않는다.
 - 일정: 11월 말까지 1순위인 2인 대전을 완성하고, 12월에 2·3순위 기능을 붙인 뒤 시연 영상을 찍는다.
 
 현재 상태:
 
-- 접속·닉네임·채팅·귓속말은 동작한다(`Hub`, `Connection`, `NetClient`, `MainFrame`, `ChatPanel`).
-- 게임 규칙 엔진 `davinci.server.GameState`가 있다(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다). 타일 모델과 단계는 `davinci.common.Tile`, `Phase`다.
-- 엔진은 아직 서버에 연결되지 않았다. 방·게임 명령어는 `davinci.server.GameHandlers.register`에 등록하며, 지금은 비어 있다. 클라이언트 게임판(`BoardPanel`)도 게임 메시지와 아직 이어지지 않았다.
-- 시험 코드는 `test/`에 있고 `main`으로 돌린다: `davinci.server.GameStateTest`(규칙), `davinci.ChatTest`(소켓·채팅). `ConsolePlay`, `Shots`는 사람이 직접 조작하는 도구다.
+- 서버(`src/`)는 접속·채팅(`Hub`, `Connection`), 대기실·방(`RoomHandlers`, 방은 `Room`), 게임 진행(`GameHandlers`), 규칙 엔진 `GameState`(소켓을 모르고, 요청을 받아 상태를 바꾸고 `GameEvent`를 돌려준다), 전적(`Records`)으로 나뉜다. 2~4인, 조커, 제한시간, 관전, 전적·랭킹, 끊겼다가 다시 연결까지 동작한다.
+- 클라이언트는 Flutter(`flutter_client/`)다. Swing 클라이언트(`davinci.client`)는 Flutter로 바꾸면서 지웠다.
+- 시험 코드는 `test/`(`main`으로 돌린다: `davinci.server.GameStateTest` 규칙, `davinci.ChatTest` 소켓·채팅, `davinci.GameServerTest` 방·게임·관전·다시 연결)와 `flutter_client/test/`, `flutter_client/integration_test/`에 있다. `ConsolePlay`, `Bots`는 사람이 직접 쓰는 도구다.
 
 ## Java 버전
 
@@ -31,12 +30,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 javac --release 21 -encoding UTF-8 -d bin $(find src test -name "*.java")
 java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameServer      # 서버 (기본 포트 30000)
-java -cp bin davinci.client.ui.ClientMain                           # 클라이언트
 java -Dstdout.encoding=UTF-8 -cp bin davinci.server.GameStateTest   # 규칙 시험 (실패 시 종료 코드 1)
 java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·채팅 시험
+java -Dstdout.encoding=UTF-8 -cp bin davinci.GameServerTest         # 방·게임·관전·다시 연결 시험
 ```
 
-레포 최상위에서 실행한다. 서버를 먼저 띄운 뒤 클라이언트를 여러 개 실행해서 시험한다. PR을 올리기 전에 두 시험이 모두 통과해야 한다.
+레포 최상위에서 실행한다. 서버를 먼저 띄운 뒤 클라이언트(`flutter_client/`, 아래 Flutter 참고)를 여러 개 실행해서 시험한다. PR을 올리기 전에 서버 시험 세 개와 `flutter test`가 모두 통과해야 한다.
 
 ## 패키지 구조
 
@@ -46,11 +45,9 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·�
 |---|---|---|
 | `davinci.common` | 서버와 클라이언트가 함께 쓰는 것: 타일 모델(색·숫자), 정렬 규칙, 프로토콜 메시지 종류와 형식 | 다른 패키지에 의존하지 않는다 |
 | `davinci.server` | 서버 메인, 접속 관리(클라이언트마다 스레드), 방과 대기실, 게임 상태와 규칙 판정 | `common`만 쓴다 |
-| `davinci.client` | 클라이언트 메인, 서버 연결과 메시지 송수신 | `common`만 쓴다 |
-| `davinci.client.ui` | Swing 화면: 접속, 대기실, 게임판, 결과 화면 | `client`, `common`을 쓴다 |
+| `flutter_client/` | Flutter 클라이언트 (Dart). `net/` 소켓, `protocol/` 메시지, `ui/` 화면, `app_state.dart` 상태 | 서버 코드를 쓰지 않는다 (메시지 형식만 맞춘다) |
 
-- 서버는 Swing을 쓰지 않는다. `server`가 `client`를 참조하거나 그 반대가 되면 안 된다.
-- 프로토콜 메시지는 `common` 한곳에 정의해서 서버와 클라이언트가 같은 정의를 쓴다. 메시지 형식을 바꿀 때는 양쪽을 함께 고친다.
+- 프로토콜 메시지는 서버의 `davinci.common.Proto`와 클라이언트의 `flutter_client/lib/protocol/proto.dart` 두 곳에 같은 이름으로 정의한다. 메시지 형식을 바꿀 때는 양쪽과 docs/PROTOCOL.md를 함께 고친다.
 - 게임 규칙 판정(정렬, 추리 판정, 탈락)은 서버의 게임 상태 클래스에 두고, 소켓 코드와 섞지 않는다.
 
 ## 설계 패턴 (기능을 쉽게 붙이기 위한 규칙)
@@ -70,11 +67,11 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·�
 - 요청 처리 결과는 `GameEvent`로 돌려주고, `GameEvent` → 프로토콜 메시지 변환은 한 곳에서만 한다. 이 변환은 `sealed interface`에 대한 `switch` 패턴 매칭으로 써서, 이벤트 종류를 새로 추가했을 때 빠진 곳을 컴파일러가 잡게 한다(`default`를 두지 않는다).
 - 사람마다 다른 `STATE`는 `stateFor(받는사람)` 한 곳에서만 만든다. 정보 은닉 검사를 여러 곳에 흩어 놓지 않는다.
 
-### 클라이언트: 메시지 분배와 화면 (옵저버)
+### 클라이언트: 메시지 처리와 화면 (옵저버)
 
-- 받은 메시지는 명령어 → 처리할 화면으로 넘기기만 한다. 화면이 늘어나도 한 클래스의 `switch`가 계속 커지지 않도록, 화면(카드)마다 자기가 처리할 명령어를 등록받는 방식(`Map<String, Consumer<Msg>>`)으로 나눈다.
-- 화면은 카드 하나당 `JPanel` 클래스 하나로 만들고, 카드 이름은 상수로 둔다. 화면끼리 직접 부르지 않고, 화면 전환은 창(`MainFrame`)이 맡는다.
-- 화면은 서버가 보낸 상태를 그리기만 한다. 규칙 계산이 필요한 화면 기능(추리 노트 등)은 화면 코드와 분리된 클래스로 만든다.
+- 받은 메시지는 `AppState.onLine` 한 곳에서 상태로 바꾸고, 화면은 `AppState`(ChangeNotifier)를 지켜보다가 다시 그린다. 화면끼리 직접 부르지 않고, 화면 전환은 `AppState.screen`과 `AppShell`이 맡는다.
+- 명령어가 늘어 `onLine`의 `switch`가 너무 커지면 기능 묶음(대기실·게임·관전 등)별 처리 함수로 나눈다.
+- 화면은 서버가 보낸 상태를 그리기만 한다. 규칙 계산이 필요한 화면 기능(추리 노트 등)은 화면 코드와 분리된 클래스로 만든다(예: `ui/table/deduction.dart`).
 
 ### 공통
 
@@ -83,13 +80,15 @@ java -Dstdout.encoding=UTF-8 -cp bin davinci.ChatTest               # 소켓·�
 - **미리 만들지 않는다.** 구현이 하나뿐인 인터페이스, 쓰이지 않는 추상 클래스, 쓰이지 않는 확장 지점은 만들지 않는다. 같은 모양의 코드가 두 번째로 필요해질 때 공통 구조로 뽑는다.
 - 설계를 바꾸거나 새 패턴을 들일 때는 PR 본문의 "정한 것과 이유"에 적는다.
 
-## Swing (클라이언트 UI)
+## Flutter (클라이언트)
 
-- 클라이언트 화면은 Swing으로 만든다. JavaFX나 외부 UI 라이브러리는 쓰지 않는다.
-- Swing 컴포넌트는 이벤트 디스패치 스레드(EDT)에서만 만들고 고친다. 프로그램 시작은 `SwingUtilities.invokeLater`로 한다.
-- 소켓에서 메시지를 읽는 일은 따로 만든 수신 스레드에서 하고, 받은 내용을 화면에 반영할 때는 `SwingUtilities.invokeLater`로 넘긴다. EDT에서 소켓을 읽거나 기다리면 화면이 멈춘다.
-- 버튼을 눌러 메시지를 보내는 것처럼 오래 걸릴 수 있는 작업도 EDT를 막지 않게 한다.
-- 화면 전환(접속 → 대기실 → 게임 → 결과)은 하나의 창 안에서 `CardLayout`으로 바꾸는 방식을 기본으로 한다.
+- 화면은 `AppState`(ChangeNotifier)를 그리기만 한다. 받은 메시지 처리와 보내기 함수는 `app_state.dart`에 모은다. 판정은 서버가 한다.
+- 소켓은 `net/net_link.dart` 한곳에서만 다룬다. 서버의 `writeUTF`/`readUTF`와 같은 바이트(길이 2바이트 + 자바식 UTF-8)는 `net/java_utf.dart`가 만든다. `utf8.encode`를 그대로 쓰면 이모지에서 서버가 오류를 낸다.
+- 스레드 대신 이벤트 루프로 받는다 (`socket.listen`). 화면을 막는 대기(sleep, 동기 I/O)를 넣지 않는다.
+- 2·3·4인 자리 배치는 `ui/table/table_view.dart`의 `sidesFor`/`buildSeats`에 있다. 나는 항상 아래, 나머지는 차례 순서대로 반시계(오른쪽 → 위 → 왼쪽).
+- 캐릭터(프로필 얼굴)는 `ui/characters.dart` 목록과 `ui/portrait.dart` 그림(이미지 파일 없이 코드로 그림)이다. 번호는 프로토콜 값이라 순서를 바꾸지 않고, 개수는 서버 `Proto.AVATARS`·클라이언트 `avatarCount`와 같게 둔다.
+- `lib/main_demo.dart`는 서버 없이 예시 데이터로 화면을 보는 미리보기다. 예시 데이터도 실제 프로토콜 메시지로 만든다.
+- 고친 뒤에는 `flutter test`(메시지·자리 배치·화면 넘침)를 돌린다. 레포 경로에 한글이 있으면 `flutter analyze`와 릴리스 빌드가 실패하므로 영어 경로에서 돌린다.
 
 ## 브랜치와 커밋 규칙
 
