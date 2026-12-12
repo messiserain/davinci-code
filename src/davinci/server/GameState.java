@@ -10,16 +10,7 @@ import java.util.Set;
 import davinci.common.Phase;
 import davinci.common.Tile;
 
-/**
- * 방 하나의 게임 상태와 규칙 판정. 소켓을 모르고, 요청을 받아 상태를 바꾸고 알릴 일을 돌려주기만 한다.
- *
- * <p>스레드 안전하지 않다. 서버의 게임 로직 스레드 하나에서만 부른다.
- *
- * <p>처리하는 쪽이 할 일: 요청 메서드가 돌려준 {@link GameEvent}를 차례대로 방 안 모두에게 보내고,
- * 이어서 방 안 한 사람씩 {@link #stateFor(int)}로 만든 {@code STATE}를 보낸다.
- * 단, {@link GameEvent.GameOver}는 마지막 {@code STATE}를 보낸 뒤에 보낸다.
- * 요청이 규칙에 어긋나면 {@link GameException}이 나고 상태는 그대로다.
- */
+/** 방 하나의 게임 상태와 규칙 판정. 소켓을 모르고, 요청을 받아 상태를 바꾸고 알릴 일을 돌려주기만 한다. */
 public final class GameState {
 
     public static final int MIN_PLAYERS = 2;
@@ -42,12 +33,12 @@ public final class GameState {
         }
     }
 
-    /** {@code STATE} 메시지 한 통에 들어갈 값. 받는 사람에 맞춰 숨길 숫자는 이미 숨겨져 있다. */
+    /** STATE 메시지 한 통에 들어갈 값. 받는 사람에 맞춰 숨길 숫자는 이미 숨겨져 있다. */
     public record StateView(Phase phase, int turnId, int blackLeft, int whiteLeft, String drawn,
             List<SeatView> seats) {
     }
 
-    /** {@code STATE}의 자리 하나. tiles는 타일 표기를 {@code -}로 이은 것이다. */
+    /** STATE의 자리 하나. tiles는 타일 표기를 -로 이은 것이다. */
     public record SeatView(int playerId, boolean alive, String tiles) {
     }
 
@@ -55,24 +46,29 @@ public final class GameState {
     private final List<Tile> blackPile;
     private final List<Tile> whitePile;
     private final Random random;
+    /** 조커가 들어 있는 게임인지. 아니면 조커 추리는 받지 않는다. */
+    private final boolean jokers;
     /** 탈락한 순서대로 쌓은 플레이어 ID. */
     private final List<Integer> outOrder = new ArrayList<>();
 
     private Phase phase;
     private int turn;
     private Tile drawn;
+    /** 뽑은 조커를 놓을 자리. 차례가 끝날 때 이 자리에 넣는다. */
+    private int jokerAt = -1;
 
     /** 인원에 따른 시작 타일 수: 2~3인은 4개, 4인은 3개. */
     public static int startingTiles(int playerCount) {
         return playerCount >= 4 ? 3 : 4;
     }
 
-    /**
-     * 타일 24개를 섞어 나눠 주고 정렬해서 새 게임을 만든다. 첫 차례는 목록의 첫 사람이다.
-     *
-     * @param playerIds 차례 순서대로 놓은 플레이어 ID (2~4명, 중복 없음)
-     */
+    /** 타일 24개를 섞어 나눠 주고 정렬해서 새 게임을 만든다. 첫 차례는 목록의 첫 사람이다. */
     public static GameState start(List<Integer> playerIds, Random random) {
+        return start(playerIds, random, false);
+    }
+
+    /** jokers면 검정·흰 조커를 하나씩 더한다. 조커는 처음에 나눠 주지 않고 더미에 섞는다. */
+    public static GameState start(List<Integer> playerIds, Random random, boolean jokers) {
         checkPlayers(playerIds);
         List<Tile> all = new ArrayList<>();
         for (Tile.Color c : Tile.Color.values()) {
@@ -94,6 +90,10 @@ public final class GameState {
         for (Tile t : all.subList(next, all.size())) {
             (t.color() == Tile.Color.BLACK ? black : white).add(t);
         }
+        if (jokers) {
+            black.add(new Tile(Tile.Color.BLACK, Tile.JOKER));
+            white.add(new Tile(Tile.Color.WHITE, Tile.JOKER));
+        }
         return new GameState(playerIds, hands, black, white, random);
     }
 
@@ -113,6 +113,11 @@ public final class GameState {
         this.blackPile = new ArrayList<>(black);
         this.whitePile = new ArrayList<>(white);
         this.random = random;
+        boolean anyJoker = false;
+        for (Tile t : blackPile) anyJoker |= t.isJoker();
+        for (Tile t : whitePile) anyJoker |= t.isJoker();
+        for (Player p : players) for (Tile t : p.hand) anyJoker |= t.isJoker();
+        this.jokers = anyJoker;
         beginTurn(0);
     }
 
@@ -130,6 +135,10 @@ public final class GameState {
 
     public Phase phase() {
         return phase;
+    }
+
+    public boolean hasJokers() {
+        return jokers;
     }
 
     public boolean isOver() {
@@ -157,10 +166,7 @@ public final class GameState {
         return p != null && p.alive;
     }
 
-    /**
-     * 받는 사람에게 보낼 상태. 받는 사람 본인의 타일과 공개된 타일에만 숫자를 넣는다.
-     * 게임에 없는 ID(관전자)를 주면 공개된 타일만 숫자가 들어간다. 게임이 끝나면 모두 공개한다.
-     */
+    /** 받는 사람에게 보낼 상태. 받는 사람 본인의 타일과 공개된 타일에만 숫자를 넣는다. */
     public StateView stateFor(int viewerId) {
         boolean over = phase == Phase.OVER;
         List<SeatView> seats = new ArrayList<>();
@@ -180,7 +186,7 @@ public final class GameState {
 
     // ---- 요청 처리 ----
 
-    /** {@code DRAW⇥색}: 그 색 더미에서 무작위로 한 장 뽑는다. */
+    /** DRAW⇥색: 그 색 더미에서 무작위로 한 장 뽑는다. */
     public List<GameEvent> draw(int playerId, Tile.Color color) throws GameException {
         checkTurn(playerId);
         if (phase != Phase.DRAW) throw badMove("지금은 타일을 뽑을 수 없어요.");
@@ -189,11 +195,21 @@ public final class GameState {
         if (pile.isEmpty()) throw badMove("그 더미에는 타일이 없어요.");
 
         drawn = pile.remove(random.nextInt(pile.size()));
+        phase = drawn.isJoker() ? Phase.JOKER : Phase.GUESS;
+        return List.of();
+    }
+
+    /** JOKER⇥자리번호: 뽑은 조커를 내 줄의 몇 번째 자리에 놓을지 정한다. 실제로 넣는 것은 차례가 끝날 때다. */
+    public List<GameEvent> placeJoker(int playerId, int index) throws GameException {
+        checkTurn(playerId);
+        if (phase != Phase.JOKER) throw badMove("지금은 조커를 놓을 차례가 아니에요.");
+        if (index < 0 || index > players.get(turn).hand.size()) throw badMove("없는 자리예요.");
+        jokerAt = index;
         phase = Phase.GUESS;
         return List.of();
     }
 
-    /** {@code GUESS⇥대상ID⇥자리번호⇥숫자}: 상대의 숨은 타일 숫자를 추리한다. */
+    /** GUESS⇥대상ID⇥자리번호⇥숫자: 상대의 숨은 타일 숫자를 추리한다. */
     public List<GameEvent> guess(int playerId, int targetId, int index, int number) throws GameException {
         checkTurn(playerId);
         if (phase != Phase.GUESS && phase != Phase.CONTINUE) throw badMove("지금은 추리할 수 없어요.");
@@ -204,7 +220,10 @@ public final class GameState {
         if (index < 0 || index >= target.hand.size()) throw badMove("없는 자리예요.");
         Tile tile = target.hand.get(index);
         if (tile.isRevealed()) throw badMove("이미 공개된 타일이에요.");
-        if (number < Tile.MIN_NUMBER || number > Tile.MAX_NUMBER) throw badMove("숫자는 0~11이에요.");
+        if (number == Tile.JOKER && !jokers) throw badMove("이 게임에는 조커가 없어요.");
+        if (number != Tile.JOKER && (number < Tile.MIN_NUMBER || number > Tile.MAX_NUMBER)) {
+            throw badMove("숫자는 0~11 또는 조커예요.");
+        }
 
         List<GameEvent> events = new ArrayList<>();
         boolean correct = tile.number() == number;
@@ -229,7 +248,7 @@ public final class GameState {
         return events;
     }
 
-    /** {@code STOP}: 맞힌 뒤 멈추고, 뽑은 타일을 숨긴 채 줄에 넣는다. */
+    /** STOP: 맞힌 뒤 멈추고, 뽑은 타일을 숨긴 채 줄에 넣는다. */
     public List<GameEvent> stop(int playerId) throws GameException {
         checkTurn(playerId);
         if (phase != Phase.CONTINUE) throw badMove("맞힌 뒤에만 멈출 수 있어요.");
@@ -243,7 +262,7 @@ public final class GameState {
         return events;
     }
 
-    /** {@code REVEAL⇥자리번호}: 틀렸는데 뽑은 타일이 없을 때 내 숨은 타일 하나를 공개한다. */
+    /** REVEAL⇥자리번호: 틀렸는데 뽑은 타일이 없을 때 내 숨은 타일 하나를 공개한다. */
     public List<GameEvent> reveal(int playerId, int index) throws GameException {
         checkTurn(playerId);
         if (phase != Phase.REVEAL_SELF) throw badMove("지금은 내 타일을 공개할 차례가 아니에요.");
@@ -263,12 +282,7 @@ public final class GameState {
         return events;
     }
 
-    /**
-     * 기권(방을 나가거나 접속이 끊김). 그 사람 타일을 모두 공개하고 탈락시킨다.
-     * {@code FORFEIT} 메시지는 처리하는 쪽이 보내므로 {@link GameEvent.Eliminated}는 넣지 않는다.
-     * 그 사람 차례였으면 다음 차례로 넘기고, 1명만 남으면 게임을 끝낸다.
-     * 게임이 끝났거나 이미 탈락한 사람이면 아무것도 하지 않는다.
-     */
+    /** 기권(방을 나가거나 접속이 끊김). 그 사람 타일을 모두 공개하고 탈락시킨다. */
     public List<GameEvent> forfeit(int playerId) {
         Player p = find(playerId);
         List<GameEvent> events = new ArrayList<>();
@@ -288,7 +302,48 @@ public final class GameState {
         return events;
     }
 
+    /** 시간 초과. 차례인 사람 대신 단계마다 정해진 대로 진행한다. */
+    public List<GameEvent> timeout(int playerId) throws GameException {
+        checkTurn(playerId);
+        Player me = players.get(turn);
+        switch (phase) {
+            case DRAW: {
+                Tile.Color color;
+                if (blackPile.isEmpty()) color = Tile.Color.WHITE;
+                else if (whitePile.isEmpty()) color = Tile.Color.BLACK;
+                else color = random.nextBoolean() ? Tile.Color.BLACK : Tile.Color.WHITE;
+                return draw(playerId, color);
+            }
+            case GUESS: {
+                if (drawn == null) {
+                    phase = Phase.REVEAL_SELF; // 더미가 비어 뽑은 타일이 없으면 오답과 같이 내 타일을 공개한다
+                    return reveal(playerId, firstHidden(me));
+                }
+                List<GameEvent> events = new ArrayList<>();
+                int at = insertDrawn(me, true);
+                events.add(new GameEvent.Placed(playerId, at, true));
+                nextTurn(events);
+                return events;
+            }
+            case JOKER:
+                return placeJoker(playerId, me.hand.size()); // 고르지 않으면 맨 오른쪽
+            case CONTINUE:
+                return stop(playerId);
+            case REVEAL_SELF:
+                return reveal(playerId, firstHidden(me));
+            default:
+                throw badMove("시간 초과로 처리할 단계가 아니에요.");
+        }
+    }
+
     // ---- 내부 ----
+
+    private static int firstHidden(Player p) {
+        for (int i = 0; i < p.hand.size(); i++) {
+            if (!p.hand.get(i).isRevealed()) return i;
+        }
+        return -1;
+    }
 
     private void checkTurn(int playerId) throws GameException {
         if (phase == Phase.OVER) throw badMove("게임이 끝났어요.");
@@ -316,13 +371,25 @@ public final class GameState {
         return n;
     }
 
-    /** 뽑은 타일을 정렬 규칙에 맞는 자리에 넣고 그 자리번호를 돌려준다. */
+    /** 뽑은 타일을 줄에 넣고 그 자리번호를 돌려준다. 조커는 고른 자리, 숫자 타일은 자기보다 큰 첫 숫자 타일 앞. */
     private int insertDrawn(Player p, boolean revealed) {
         Tile t = drawn;
         drawn = null;
         if (revealed) t.reveal();
-        int at = 0;
-        while (at < p.hand.size() && p.hand.get(at).compareTo(t) < 0) at++;
+        int at;
+        if (t.isJoker()) {
+            at = jokerAt < 0 || jokerAt > p.hand.size() ? p.hand.size() : jokerAt;
+        } else {
+            at = p.hand.size();
+            for (int i = 0; i < p.hand.size(); i++) {
+                Tile o = p.hand.get(i);
+                if (!o.isJoker() && o.compareTo(t) > 0) {
+                    at = i;
+                    break;
+                }
+            }
+        }
+        jokerAt = -1;
         p.hand.add(at, t);
         return at;
     }
@@ -336,6 +403,7 @@ public final class GameState {
     private void beginTurn(int index) {
         turn = index;
         drawn = null;
+        jokerAt = -1;
         phase = blackPile.isEmpty() && whitePile.isEmpty() ? Phase.GUESS : Phase.DRAW;
     }
 
